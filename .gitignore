@@ -1,0 +1,9 @@
+node_modules/
+originals/
+*.ARW
+*.arw
+*.MOV
+*.mov
+.DS_Store
+Thumbs.db
+*.log
