@@ -1,48 +1,46 @@
-<!-- PAGE HERO -->
-<section class="page-hero" aria-labelledby="page-title">
-  <div class="container">
-    <nav aria-label="Breadcrumb"><ol class="breadcrumb"><li><a href="index.html">Home</a></li><li aria-hidden="true">›</li><li aria-current="page">Gallery</li></ol></nav>
-    <p class="eyebrow">Our Memories</p>
-    <h1 id="page-title">A Window Into Our <span class="accent">World of Wonder</span></h1>
-    <p class="lead">Every photo tells a story of a child discovering, creating, and growing. Welcome to our gallery of cherished moments.</p>
-  </div>
-</section>
-
-<!-- GALLERY -->
-<section class="section bg-white" aria-labelledby="gallery-heading">
-  <div class="container">
-    <h2 id="gallery-heading" class="visually-hidden">Photo gallery</h2>
-    %%FILTERS%%
-    %%GALLERY_PAGE%%
-  </div>
-</section>
-
-<!-- VISIT -->
-<section class="section bg-tint" aria-labelledby="visit-heading">
-  <div class="container">
-    <div class="visit-card reveal">
-      <span class="visit-icon" aria-hidden="true">🏫</span>
-      <h2 id="visit-heading">See Our School Come Alive</h2>
-      <p>We warmly invite parents to tour our campus, meet our teachers, and see your child&rsquo;s future learning home first-hand. Schedule a visit or explore our campus virtually.</p>
-      <div class="cta-buttons">
-        <a href="contact.html" class="btn btn-primary">Book a Visit</a>
-        <a href="%%WA_VISIT%%" class="btn btn-whatsapp" target="_blank" rel="noopener">WhatsApp Us</a>
+<section class="page-hero page-hero--gallery" aria-labelledby="page-title">
+  <div class="page-hero__wash" aria-hidden="true"></div>
+  <div class="container page-hero__grid">
+    <div class="page-hero__copy">
+      <nav class="crumbs reveal" aria-label="Breadcrumb"><a href="index.html">Home</a><span aria-hidden="true">/</span><span aria-current="page">Gallery</span></nav>
+      <p class="eyebrow reveal" style="--reveal-delay:60ms"><span class="eyebrow__dot"></span> %%GALLERY_COUNT%% photographs · %%SINCE%% to today</p>
+      <h1 class="page-hero__title reveal" id="page-title" style="--reveal-delay:100ms">Little moments,<br><em>big</em> memories.</h1>
+      <p class="page-hero__lede reveal" style="--reveal-delay:160ms">Costumes and stage lights, marigold garlands, shared birthday cake, proud project days — a scrapbook of life at Angel Dale. Tap any photo to see it full size.</p>
+      <div class="gallery-hero-meta reveal" role="list" style="--reveal-delay:220ms">
+        <span role="listitem">%%I:star%% Annual Day</span>
+        <span role="listitem">%%I:flower%% Rath Yatra</span>
+        <span role="listitem">%%I:book-open-text%% Rabindra Jayanti</span>
+        <span role="listitem">%%I:confetti%% School Events</span>
       </div>
+      <div class="hero__actions reveal" style="--reveal-delay:280ms">
+        <a class="btn btn-primary btn-lg" href="#gallery-all">Browse the moments %%I:arrow-down%%</a>
+        <a class="btn btn-ghost btn-lg" href="contact.html?intent=visit">Plan a visit %%I:arrow-right%%</a>
+      </div>
+    </div>
+    <div class="page-hero__visual">
+      %%HERO_FAN_GALLERY%%
     </div>
   </div>
 </section>
 
-<!-- CTA -->
-<section class="section bg-white cta-section" aria-labelledby="cta-heading">
+<section class="section gallery-section" id="gallery-all" aria-labelledby="gallery-title">
   <div class="container">
-    <div class="cta-panel reveal">
-      <p class="cta-badge">📸 Join Our Story</p>
-      <h2 id="cta-heading">Your Child&rsquo;s Best Memories Start Here</h2>
-      <p>Enroll your little one and let them be part of something beautiful.</p>
-      <div class="cta-buttons">
-        <a href="contact.html" class="btn btn-white btn-lg">Enroll Now</a>
-        <a href="%%WA_ADMISSIONS%%" class="btn btn-whatsapp btn-lg" target="_blank" rel="noopener">Chat with Us</a>
+    <div class="section-head section-head--split">
+      <div class="reveal">
+        <p class="eyebrow"><span class="eyebrow__dot"></span> Our scrapbook</p>
+        <h2 class="section-title" id="gallery-title">Every picture has a<br><em>little story.</em></h2>
+      </div>
+      <div class="section-head__side reveal" style="--reveal-delay:100ms">
+        <p>Filter by celebration, then tap a photo to open the viewer. Use the arrow keys to move through the album.</p>
       </div>
     </div>
+    %%GALLERY_FILTERS%%
+    %%GALLERY_FULL%%
+  </div>
+</section>
+
+<section class="section cta-spot" aria-label="Visit Angel Dale">
+  <div class="container">
+    %%CTA_PANEL%%
   </div>
 </section>
