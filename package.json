@@ -1,0 +1,31 @@
+{
+  "name": "angeldale",
+  "version": "1.0.0",
+  "description": "ANGELDALE PRE-PRIMARY SCHOOL WEBSITE",
+  "main": "server.js",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node server.js 8080",
+    "start": "node server.js 8080",
+    "optimize:images": "node scripts/optimize-images.mjs",
+    "fonts": "node scripts/fetch-fonts.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/0-ZENTECH-0/ANGELDALE.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/0-ZENTECH-0/ANGELDALE/issues"
+  },
+  "homepage": "https://github.com/0-ZENTECH-0/ANGELDALE#readme",
+  "devDependencies": {
+    "sharp": "^0.35.6"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

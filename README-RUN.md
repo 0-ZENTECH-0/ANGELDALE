@@ -1,40 +1,17 @@
-# ANGEL DALE 2.0 (static site) – How to run
+# Running the site locally
 
-This folder contains a plain static multi-page website. There is no package.json/build step.
+See `README.md` for the full handoff. Short version:
 
-## Easiest way (VS Code) – press F5
-
-1. Open this folder in VS Code and press **F5** (Run & Debug).
-   - VS Code automatically starts the local server (`node server.js`, port 8080) and then opens
-     **http://localhost:8080/index.html** in Chrome (or Edge – pick it in the debug dropdown).
-   - The server task also auto-starts whenever the folder is opened, so `http://localhost:8080`
-     keeps working while the workspace is open.
-
-## From a terminal (without VS Code)
-
-```
-node server.js
+```bash
+npm install
+npm run build     # regenerate the HTML pages in the repo root from src/
+npm run dev       # http://localhost:8080  (or use the VS Code "Serve Site" task)
+npm run check     # verify links/ids/assets/payloads before committing
 ```
 
-Then open **http://localhost:8080** in your browser. (Python alternative: `python -m http.server 8080`)
+Editing rules:
 
-## Without any server
-
-Double-click `index.html` – the site also works directly from `file://` (no modules or fetch calls used).
-
-## Troubleshooting
-
-- **"localhost refused to connect"** – the server isn't running. Press F5 in VS Code, or run `node server.js`.
-- **"Port 8080 already in use"** – a server is already running; just open http://localhost:8080.
-- If the page is blank:
-  - Open DevTools (F12) -> Console and check for JS errors.
-  - Check the Network tab for 404s (css/style.css, js/script.js, images/*).
-- If styling is missing:
-  - Open DevTools -> Console and check for CSS parse errors.
-
-## Main known external dependency
-
-- Google Fonts import in css/style.css (fonts.googleapis.com).
-- Phosphor Icons via https://unpkg.com (loaded with defer).
-
-
+- Contact details / programs / gallery → `src/site-data.mjs`, then `npm run build`
+- Page copy → `src/pages/<page>.body.html`, then `npm run build`
+- Styling → `css/style.css` · Behaviour → `js/script.js`
+- New photos → drop original in `originals/`, add slug to `scripts/optimize-images.mjs`, run `npm run optimize:images`

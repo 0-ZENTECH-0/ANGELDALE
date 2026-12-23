@@ -1,0 +1,1951 @@
+================================================================================
+ANGEL DALE PRE-PRIMARY SCHOOL WEBSITE
+DEFECT AUDIT AND COMPLETION GUIDE (HANDOFF FOR AN AI CODING AGENT)
+================================================================================
+
+Repo            : D:\Projects\ANGELDALE  (GitHub: 0-ZENTECH-0/ANGELDALE)
+Audited commit  : 76f4292  ("home perfected") on branch `main`
+Audit date      : 2026-12-23
+Work branch     : fix/performance-responsive-overhaul
+Live domain     : angeldaleschool.com  (CNAME file present; static site)
+Status          : AUDIT + GUIDE ONLY. No site code was changed yet.
+This file       : WEBSITE-DEFECTS-AND-FIX-GUIDE.txt
+
+Line numbers in this document refer to the audited commit 76f4292.
+After edits, line numbers will shift - search by the quoted snippets/classes.
+
+--------------------------------------------------------------------------------
+HOW TO USE THIS GUIDE (read first)
+--------------------------------------------------------------------------------
+1. Read Sections 1-3 to understand what is broken and why.
+2. Get the owner's answers to Section 8 (Owner Decisions) before touching
+   contact info, programs, or hosting. Several defects are data/decision
+   defects, not just code defects.
+3. Make the stack decision in Section 5 (recommended: Astro static OR
+   minimal vanilla + sharp pipeline).
+4. Execute Section 7 (Implementation Plan) in phase order. Every phase ends
+   with a verification gate.
+5. Verify with Section 9 before declaring done.
+6. Tick items in Section 11 as you go.
+
+Rules for the implementing agent:
+- Do NOT fake a working contact form. Do NOT hard-code placeholder phone
+  numbers (919876543210 is a fake placeholder) into new code.
+- Do NOT commit original camera files (RAW/MOV/large originals) to git.
+- Do NOT delete the CNAME file.
+- Do NOT rewrite git history without explicit owner approval.
+- Do NOT "fix" horizontal overflow by adding overflow-x:hidden; fix the
+  offending element instead.
+- Keep all existing public URLs working (index.html, insights.html,
+  activities.html, gallery.html, contact.html), or add redirects.
+- Preserve the warm, child-friendly brand look while fixing contrast and layout.
+- Commit small, logical changes to the work branch with clear messages.
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+The site is a 6-page static brochure site (HTML + one 2,056-line CSS file + one
+347-line JS file + a zero-dependency local Node server). It has three systemic
+root causes for the reported problems ("images take ages", "pages not loading
+well enough", "not responsive"):
+
+ROOT CAUSE A - MASSIVE UNOPTIMIZED IMAGES
+  - /images holds 39 files totalling 316.5 MB. Git pack is ~302 MB.
+  - The Gallery page references 20 images totalling 223.5 MB. Individual
+    photos are 5,568 x 3,712 or 6,000 x 4,000 px and 8-16.6 MB each.
+  - The Home page references 67.4 MB of images. It eagerly downloads
+    images/HERO.JPG (14.9 MB, 6000x4000) because it has no loading="lazy",
+    and the six gallery preview images add ~53 MB when scrolled to.
+  - Activities page loads four ~1 MB files named .png that are actually
+    JPEGs (wrong extension/MIME), all eagerly.
+  - Only two images (hero-desktop.jpg 283 KB, hero-mobile.jpg 157 KB) are
+    reasonably optimized. There is no srcset/sizes (except hero), no WebP/AVIF,
+    no width/height attributes on any of the 36 <img> elements, and most
+    below-the-fold images are not lazy-loaded.
+  - Unused files in /images add ~65 MB, including images/A4.ARW (48.3 MB RAW)
+    and images/DSC_5398.MOV (10.8 MB video) which should never be on a web repo.
+
+ROOT CAUSE B - BROKEN / DUPLICATED STRUCTURE AND CSS
+  - index.html and gallery.html each have two UNCLOSED <div> elements; the
+    markup is malformed and browsers repair it inconsistently (on index, the
+    "Discover All Classes" button is swallowed inside the .courses-grid).
+  - Duplicate id attributes on 4 pages (nursery, storytelling, kg, buttons)
+    and broken footer anchor links (#kg, #1..#5) on index and insights.
+  - Every page hand-copies its navbar and footer, and they disagree with each
+    other: fake Coimbatore address/phone vs real Kolkata data, mixed phone
+    numbers, mixed hours, mixed emails, placeholder WhatsApp number 919876543210.
+  - One monolithic CSS file with inline styles on nearly every page, dead
+    legacy classes, fixed pixel image heights, overflow-x:hidden masking
+    layout bugs, fragile mobile hero + mobile nav hacks.
+  - JavaScript initializes all modules TWICE (called immediately and again
+    on DOMContentLoaded), attaching duplicate listeners/observers.
+  - The contact form has no action/method; JS fakes a 1.5 s send and success
+    message. Every enquiry submitted through the site is silently lost.
+
+ROOT CAUSE C - DEPENDENCIES, A11Y, SEO, DELIVERY HYGIENE
+  - Google Fonts loaded via CSS @import (render-blocking waterfall).
+  - Phosphor Icons script loaded from unpkg on all 6 pages but ZERO icons from
+    it are used anywhere.
+  - No favicon, canonical URLs, OG/Twitter cards, structured data, sitemap.xml,
+    robots.txt, 404 page, or privacy policy (form collects child data!).
+  - Accessibility gaps: contrast failures, no skip link, no <main>, no
+    :focus-visible styles, ARIA misuse, no reduced-motion support, errors not
+    announced, lightbox has no focus management.
+  - training.html is orphaned (nav links commented out everywhere except on
+    the page itself) and contains stale placeholder contact info.
+  - Nothing is automated: no package.json, no image pipeline, no lint/HTML
+    validation, no performance budgets, no tests.
+
+HEADLINE NUMBERS (baseline at audited commit)
+  Images folder total ................ 316.5 MB / 39 files
+  Gallery page total image payload ... 223.5 MB / 20 unique images
+  Home page unique image payload ..... 67.4 MB / 9 unique images
+  Home eager download before scroll .. ~15.4 MB (14.9 MB HERO.JPG + hero jpg)
+  Largest file ....................... images/A4.ARW 48.3 MB (unused)
+  Git pack size ...................... 301.93 MiB
+  <img> tags total ................... 36 (index 9, gallery 21, activities 5,
+                                            training 1, contact 0, insights 0)
+  <img> with width/height attrs ...... 0 of 36
+  <img> lazy-loaded .................. 26 of 36 (gallery 20/21, index 6/9;
+                                        activities 0/5, training 0/1)
+  External third-party requests ...... Google Fonts CSS + font files,
+                                        unpkg Phosphor script (unused)
+  Contact form ....................... non-functional (client-only simulation)
+
+TARGET NUMBERS (acceptance):
+  Home initial load (mobile, 4G) ..... <= 700 KB, LCP <= 2.5 s, CLS <= 0.1
+  Gallery page total (no lightbox) ... <= 2.0 MB
+  Any served image ................... <= 300 KB (except none required)
+  Lighthouse Mobile Performance ...... >= 90 on every page
+  Lighthouse Accessibility ........... >= 95 on every page
+  Zero duplicate IDs, zero broken internal links, valid HTML, no console errors.
+
+================================================================================
+2. CURRENT ARCHITECTURE AND MEASUREMENTS
+================================================================================
+Files:
+  index.html        (27.3 KB)  Home - hero, about, programs preview, activities
+                               preview, gallery preview, trust, CTA, footer
+  insights.html     (22.3 KB)  Programs (Playgroup, Lower/Upper Nursery, KG,
+                               Class 1, Class 2) + approach + CTA
+  activities.html   (21.4 KB)  Art & Craft, Storytelling, Abacus, Dance & Music,
+                               Yoga/Outdoor, weekly table, CTA
+  gallery.html      (20.0 KB)  Filter buttons + masonry gallery (20 photos) +
+                               virtual tour card + CTA
+  contact.html      (26.6 KB)  Quick contact cards, info card, form, map, FAQ,
+                               CTA
+  training.html     (23.0 KB)  ORPHANED teacher-training page (links commented)
+  css/style.css     (42.7 KB)  Single stylesheet, 2,056 lines; inline <style>
+                               block also in gallery.html lines 10-102
+  js/script.js      (10.5 KB)  Navbar, hamburger, active link, smooth scroll,
+                               reveal, lightbox, contact form, counters, filter
+  server.js         (3.8 KB)   Local dev static server only (not used on
+                               GitHub Pages); port 8080
+  .vscode/                     tasks.json + launch.json for local server
+  CNAME                        angeldaleschool.com
+  README.md (empty-ish), README-RUN.md (outdated)
+
+Hosting inference (confirm with owner):
+  CNAME + GitHub remote + static-site commits + "Fix hero image 404 on
+  deployed site" commit strongly indicate GitHub Pages at angeldaleschool.com.
+  server.js does NOT run in production. Anything requiring server code
+  (headers, real form endpoint) needs GitHub Pages limitations kept in mind.
+
+Detailed image measurements (used vs unused) are in Appendix A.
+
+================================================================================
+3. DEFECT REGISTER
+================================================================================
+Severity: P0 = blocker (broken markup, catastrophic perf, data loss);
+          P1 = major (core UX/responsiveness/accessibility defect);
+          P2 = moderate (consistency, SEO, robustness, maintainability);
+          P3 = minor (polish, hygiene).
+
+--------------------------------------------------------------------------------
+3.1 PERFORMANCE / IMAGES  (PERF)
+--------------------------------------------------------------------------------
+[PERF-01] P0 - Full-resolution camera photos served as thumbnails
+  Where: gallery.html:161-319 (20 images); index.html:349-383 (6 preview
+         images); index.html:125 (about image HERO.JPG).
+  Evidence: 6000x4000 and 5568x3712 px JPEGs, 7.8-16.6 MB each. Gallery
+            references 223.5 MB total; index references 67.4 MB total.
+  Impact: pages take tens of seconds / hundreds of MB on mobile data; users
+          on limited data pay to download camera originals.
+  Fix: generate responsive derivatives (AVIF/WebP/JPEG) at max 1600 px for
+       lightbox and 600-800 px for grid thumbnails; never serve originals.
+       See Section 6.2 and Phase 2.
+  Done when: no served image > 300 KB; gallery page <= 2 MB total; no
+             original-pixel photo is referenced in any HTML.
+
+[PERF-02] P0 - 14.9 MB hero-adjacent image eagerly loaded on Home
+  Where: index.html:125  <img src="images/HERO.JPG" class="about-img" ...>
+  Evidence: no loading="lazy", no dimensions, no srcset; browser downloads it
+            immediately even though it is below the fold.
+  Fix: use optimized responsive image (e.g. 800w/1200w WebP/AVIF ~60-120 KB),
+       loading="lazy" decoding="async", explicit width/height.
+  Done when: Home loads no image > 250 KB before scroll (hero LCP image
+             excepted; hero itself should be <= 180 KB).
+
+[PERF-03] P0 - No responsive image strategy anywhere except hero
+  Where: all <img> tags (index 9, gallery 21, activities 5, training 1).
+  Evidence: srcset/sizes present only on hero <picture> (index.html:96-100).
+  Fix: <picture> or <img srcset sizes> for every content image; correct
+       sizes attributes matching real CSS layout widths.
+  Done when: every content image ships srcset with at least 2 widths (or is
+             a small SVG/icon), verified in built HTML.
+
+[PERF-04] P1 - No modern formats (WebP/AVIF); wrong extension/MIME on 5 files
+  Where: activities.html images and training.html image:
+         images/art-craft.png, classroom.png, dance-music.png,
+         outdoor-play.png, storytelling.png.
+  Evidence: all five are 1024x1024 ~825-953 KB and are actually JPEG data
+            (magic bytes FF D8 FF) with .png extension. server.js serves them
+            as image/png (wrong MIME). Also images/hero.png (unused) is JPEG.
+  Fix: rename with correct .jpg/.webp extensions, convert to WebP/AVIF (verify
+       whether alpha exists; content is photos/illustrations - if no alpha,
+       JPEG/WebP is fine; if alpha needed, keep PNG only for that asset).
+  Done when: served MIME matches real content; each activity image <= 120 KB
+             at 800/1200w.
+
+[PERF-05] P1 - All 36 <img> elements lack width/height -> layout shift (CLS)
+  Where: every html page with images. CSS uses fixed heights on several
+         (hero-img 500/400px, about-img 420px, activity 360px, training 420px).
+  Impact: content jumps while images load; masonry columns reflow heavily.
+  Fix: add intrinsic width/height attributes (or CSS aspect-ratio on wrapper)
+       matching the cropped display ratio; reserve space for every image.
+  Done when: Lighthouse CLS <= 0.1 on every page at mobile and desktop.
+
+[PERF-06] P1 - Missing lazy loading on below-the-fold images
+  Where: index.html:125 (HERO.JPG about image);
+         activities.html:91,126,161,196,231 (all 5 images);
+         training.html:58 (classroom).
+  Fix: loading="lazy" decoding="async" on all below-fold images; keep
+       fetchpriority="high" only on the LCP hero image; never lazy-load the
+       LCP element.
+  Done when: only hero LCP image is eager on Home; all other images lazy.
+
+[PERF-07] P1 - Hero image not responsive enough; fragile onerror hack
+  Where: index.html:96-100.
+  Evidence: desktop 1400x1000 (283 KB) and mobile 800x1000 (157 KB) single
+            JPEGs; mobile 800px file shown in a ~250px circle. Inline onerror
+            JS mutates DOM to retry hero-desktop.jpg?v=2. Also aria-hidden on
+            the wrapper hides meaningful image from AT (see A11Y-04).
+  Fix: generate AVIF/WebP/JPEG at 600/900/1200/1600 widths for desktop and
+       portrait mobile variants; <picture> with media + srcset + sizes;
+       width/height attrs; remove onerror hack; keep fetchpriority="high"
+       (with decoding="sync" not needed; avoid lazy). Hero LCP <= 180 KB.
+  Done when: correct variant served per viewport in DevTools network panel.
+
+[PERF-08] P1 - Render-blocking Google Fonts @import with 3 families
+  Where: css/style.css:7 (@import Baloo 2 weights 400-800, Lobster Two 400/700
+         + italics, Nunito 300-700).
+  Impact: CSS must download before @import CSS, then fonts; no preconnect;
+          third-party dependency; privacy/GDPR note.
+  Fix: self-host only weights actually used (Baloo 2: 600/700/800; Nunito:
+       400/600/700; Lobster Two: 700 normal if still used), latin subset woff2,
+       font-display: swap, preload the 1-2 critical faces in <head>. Consider
+       dropping Lobster Two to reduce payload if brand allows.
+  Done when: no fonts.googleapis.com/fonts.gstatic.com requests; total font
+             payload <= 120 KB; no CLS from font swap.
+
+[PERF-09] P2 - Unused third-party Phosphor Icons script on all pages
+  Where: index.html:12, contact.html:9, activities.html:9, insights.html:9,
+         gallery.html:9, training.html:9
+         (https://unpkg.com/@phosphor-icons/web@2.1.1/src/index.js).
+  Evidence: zero icon classes (<i class="ph ..."> / ph-*) exist in the repo;
+            UI uses emoji instead.
+  Fix: remove the script tags entirely. Audit CSP can then drop unpkg.com.
+  Done when: zero requests to unpkg.com.
+
+[PERF-10] P2 - Large unused/orphaned files bloat repo and deploy
+  Where: /images: A4.ARW (48.3 MB), DSC_5398.MOV (10.8 MB),
+         DSC_5485.JPG (11.4 MB), 2.png (1.06 MB), hero.png (1.04 MB),
+         rudrixstudio/1.png (1.03 MB), rudrixstudio/COVER.jpg (0.99 MB),
+         WhatsApp Image 2026-08-21 at 11.53.16(1).jpeg (149 KB),
+         WhatsApp Image 2026-08-21 at 11.53.16.jpeg (137 KB),
+         ChatGPT_Image_Aug_25__2026__12_03_01_PM-removebg-preview.png (186 KB).
+         Also 5 files with spaces in names are used on gallery ("Copy of
+         DSC_3420.JPG" etc.) - rename to slugs in new optimized set.
+  Impact: ~75 MB of dead weight in working tree; git pack 302 MB slows clones,
+          CI, deploys; raw ARW/MOV might leak private metadata/unneeded assets.
+  Fix: move masters/unused media out of the repo (e.g. Google Drive or a
+       sibling folder) or delete unused files; keep originals in an ignored
+       `originals/` folder locally; add .gitignore (*.ARW, *.MOV, originals/).
+       After replacement, optionally purge history with git filter-repo ONLY
+       with owner approval (see INFRA-03).
+  Done when: /images shipped contains only referenced optimized assets;
+             shipped images folder <= 10 MB total; repo working tree has no
+             .ARW/.MOV.
+
+[PERF-11] P2 - No caching/compression in dev server; no cache-busting
+  Where: server.js:61 sets 'Cache-Control': 'no-cache' for every asset;
+         server.js:49 fs.readFile buffers whole file; no gzip/brotli, no ETag,
+         no Range support.
+  Impact: local dev always re-downloads; not a production server though
+          (GitHub Pages handles compression, and sets its own caching).
+  Fix: If server.js is kept for local dev, send proper Cache-Control
+       (no-cache for HTML, max-age=31536000 immutable for hashed/fingerprinted
+       assets if build adds hashes) and gzip/brotli or switch dev to Vite/
+       Astro preview / `npx serve`. Document that production is static host.
+  Done when: production asset requests return cache headers as designed;
+             local dev instructions match README.
+
+[PERF-12] P2 - Lightbox opens the same full-resolution thumbnail source
+  Where: js/script.js:133-140 (collects item.querySelector('img').src);
+         lightbox markup index.html:549-556, gallery.html:432-439.
+  Impact: clicking a photo downloads the multi-MB original (even after
+          thumbnails are optimized, a 600px thumbnail would look blurry in a
+          900px lightbox unless a separate large variant exists).
+  Fix: give each gallery item `data-full="...-1600.webp"` etc. (with srcset
+       for lightbox or just a 1200-1600px variant <= 300 KB); show loading
+       indicator; preload adjacent images optionally.
+  Done when: lightbox loads the large variant, <= 300 KB, crisp on desktop.
+
+[PERF-13] P3 - Animations ignore prefers-reduced-motion; heavy filters
+  Where: style.css:436-468 (hero shapes), 599-626 (float cards), 1809/1836
+         (waBounce), 55-58 (html scroll-behavior smooth), reveal transitions
+         1844-1875; backdrop-filter at 284, 775, 1142, 1949.
+  Fix: add prefers-reduced-motion media query disabling/shortening animations,
+       transitions, smooth scroll; keep essential opacity-only reveals.
+  Done when: with OS reduced-motion enabled, no looping animations play.
+
+--------------------------------------------------------------------------------
+3.2 RESPONSIVENESS / LAYOUT  (RESP)
+--------------------------------------------------------------------------------
+[RESP-01] P0 - Unclosed <div> elements in index.html
+  Where: index.html:181 (<div class="container"> inside #insights-preview) and
+         index.html:188 (<div class="courses-grid">) are never closed before
+         </section> at line 300. (Count 117 open vs 115 close.)
+  Impact: browser auto-closes at </section>; the "Discover All Classes" block
+          (lines 297-299) becomes a third grid item inside .courses-grid and
+          is styled as a grid cell instead of centered full-width; DOM is
+          malformed for scripts.
+  Fix: close .courses-grid and .container before the final CTA div; verify
+       with validator (html-validate) that tag balance is clean.
+  Done when: zero unclosed tags on index.html; "Discover All Classes" renders
+             centered below the 3 program cards (or 6 cards if updated).
+
+[RESP-02] P0 - Unclosed <div> elements in gallery.html
+  Where: gallery.html:148 (<div class="container">) and gallery.html:159
+         (<div class="gallery-masonry reveal">) before </section> at line 320.
+         (Count 113 open vs 111 close.)
+  Impact: malformed DOM; following sections get nested unpredictably; CSS
+          columns break; validator errors.
+  Fix: close both divs after the last gallery item; validate.
+  Done when: tag balance clean; gallery items end inside masonry container.
+
+[RESP-03] P1 - Mobile hero relies on translucent absolute image behind text
+  Where: style.css:1977-1995 (@media max-width:768px .hero-image-wrap absolute
+         top:-60px right:-55px width clamp(190px,52vw,250px), .hero-img
+         opacity 0.4) and index.html hero structure; float cards hidden.
+  Impact: at 320-430px the faded photo overlaps the title/description,
+          hurting readability and looking accidental; fragile on zoom/long
+          text; hero-img fixed height overrides.
+  Fix: redesign mobile hero as a clean stacked layout: text then a normal
+       rounded image (e.g. aspect-ratio 4/3 or 1/1, max-height 320px, no
+       absolute overlap), or a contained decorative blob well away from text.
+       Keep desktop two-column layout. Use min-height:auto on mobile and
+       100svh/dvh (not 100vh) where full-height is desired.
+  Done when: 320-480px screenshots show no text/image overlap and readable
+             contrast; no layout jump when image loads.
+
+[RESP-04] P1 - Fixed pixel image heights crop/overflow inconsistently
+  Where: style.css:596 (.hero-img height 500px; 1925 -> 400px), 660
+         (.about-img 420px), 1216 (.activity-img-wrap img 360px), 1278
+         (.gallery-full-item img 280px - unused class), 1388 (.training-img
+         420px); gallery masonry items have no reserved aspect ratio.
+  Fix: use aspect-ratio + height:auto with object-fit:cover on wrappers;
+       define aspect ratios per image group (photos are 3:2 landscape, png
+       illustrations 1:1, hero 7:5 desktop / 4:5 mobile). Keep intentional
+       uniform crops with object-position tuned per photo if faces are cut.
+  Done when: no clipped faces/heads on key images at 320/375/768/1280;
+             no fixed-height image boxes that break at zoom.
+
+[RESP-05] P1 - Mobile navigation drawer is fragile and stays focusable
+  Where: style.css:371-413 (hamburger, uses invalid
+         `transition: background var(--transition)` because --transition is a
+         full `all 0.3s ...` shorthand), 1937-1966 (.nav-menu fixed top:70px,
+         transform/opacity only, no visibility/pointer-events, no height sync
+         with navbar which changes padding on scroll at 282-287);
+         js/script.js:21-68 (click + touchstart with 400ms timestamp guard and
+         preventDefault; no Escape; no resize close; body overflow lock;
+         hamburger lacks aria-controls).
+  Impact: menu links remain in tab order when closed; menu can sit misaligned
+          under the scrolled navbar; double-firing workarounds cause odd
+          behavior; rotating to desktop leaves body scroll locked if open.
+  Fix: single click handler (modern mobile browsers no longer need
+       touchstart+preventDefault); CSS visibility:hidden + pointer-events:none
+       when closed; drawer positioned under actual header (fixed top:0 with
+       padding-top matching header, or transform from full-height panel); add
+       Escape close, close on resize >=769px, focus management, aria-controls,
+       restore body overflow, visible close state. Add backdrop maybe.
+  Done when: keyboard Tab skips closed menu; Escape closes; opening at 375px
+             and resizing to 1280px leaves page scrollable; no double toggle.
+
+[RESP-06] P1 - Buttons/cards overflow or clip on 320px screens
+  Where: style.css:148-162 (.btn has white-space:nowrap; long labels e.g.
+         "Enroll in Playgroup", "Discover All Activities", "Enroll in CLASS 1"
+         with emoji); card padding 32px in many places; hero-stats row
+         3 items gap 32px (556-563, mobile gap 20px 1971); inline grids in
+         insights/contact/training pages.
+  Impact: horizontal overflow, cut-off button text at 320-360px; body
+          overflow-x:hidden masks it.
+  Fix: allow buttons to wrap (white-space:normal; text-align:center;
+       max-width:100%); use fluid padding (clamp); verify every section at
+       320px; use minmax(0,1fr) on grid columns to prevent blowout.
+  Done when: 320px width has zero horizontal scroll (scrollWidth <= innerWidth)
+             on all 5 active pages, checked with overflow hidden removed.
+
+[RESP-07] P1 - Tablet grid breakpoints cram content (769-1024px)
+  Where: style.css:1917-1932 (@media max-width:1024px): .courses-grid stays
+         3 columns with 20px gap; .insights-grid becomes 2 columns; hero
+         remains 2 columns with 40px gap; footer 2 columns; trust 2 columns.
+  Impact: at 769-900px 3 program cards are ~230px wide with 32px padding ->
+          text cramped, buttons wrap/clip; hero text + 400px image compete.
+  Fix: use auto-fit/minmax or explicit breakpoints: e.g. courses/insights
+       3 cols > 1024, 2 cols 641-1024 (or single column for 3-card course
+       grid), 1 col <= 640; hero stacks below 900px; smaller card padding
+       under 900px; footer 4 -> 2 -> 1.
+  Done when: 768, 820, 900, 1024 screenshots are balanced, no cramped cards.
+
+[RESP-08] P2 - body{overflow-x:hidden} masks layout bugs; gallery masonry
+  Where: style.css:65; gallery.html:42-101 inline styles (.gallery-masonry
+         columns:3 with fixed col gap; only breakpoints 768->2, 480->1).
+  Impact: hides overflow instead of fixing; CSS multi-column masonry orders
+          items top-to-bottom per column and reflows on filter/zoom; images
+          have no aspect-ratio boxes causing large shifts.
+  Fix: remove overflow-x:hidden after fixing offending elements; replace CSS
+       columns with CSS grid (e.g. repeat(auto-fill,minmax(...))) or keep
+       masonry but give every item a fixed aspect-ratio and predictable width;
+       move gallery styles from inline <style> into stylesheet/components.
+  Done when: no horizontal overflow with overflow-x visible; filtering keeps
+             stable grid; CLS from gallery near zero.
+
+[RESP-09] P2 - Inline styles and dead responsive selectors
+  Where: Hundreds of inline style="" attributes across HTML; gallery inline
+         CSS in <head> lines 10-102; dead CSS blocks: .course-card* (741-813),
+         .gallery-full-* (1262-1299) unused in HTML; duplicated classes for
+         same concepts; some responsive rules (e.g. 480px) override previously
+         set values (hero img 500->400->mobile 100%).
+  Fix: move styling to classes/component CSS; delete dead rules (confirm via
+       grep); keep single source of truth.
+  Done when: no inline layout styling in HTML (except truly dynamic values);
+             dead selectors removed.
+
+[RESP-10] P2 - Negative-offset decorative elements risk overflow
+  Where: style.css:609-621 (.hero-float-card-1 left:-30px, -2 right:-24px),
+         666-675 (.about-img-badge right:-20px; only reset at <=768 to 10px),
+         1372-1374 (.lightbox-prev left:-60px / next right:-60px; adjusted at
+         1024 and 768 to -16/-8px).
+  Impact: at 769-1100 widths float cards/badge can push outside viewport;
+          lightbox nav may clip on small tablets.
+  Fix: position inside container bounds or clamp; place lightbox controls
+       inside the image container at all sizes.
+  Done when: no element extends past viewport at 320-1920px.
+
+[RESP-11] P2 - 100vh hero on mobile browsers; fixed hero padding assumptions
+  Where: style.css:418-426 (min-height 100vh; padding-top 80px), 1970
+         (mobile padding 130px 0 70px).
+  Fix: use 100svh/100dvh with fallback; avoid full-viewport requirement on
+       mobile (content-driven min-height); ensure anchor scroll offset via
+       scroll-margin-top instead of fixed JS offset.
+  Done when: mobile URL-bar show/hide does not jump hero or hide CTA.
+
+[RESP-12] P2 - Floating WhatsApp button overlaps content/tap areas on mobile
+  Where: style.css:1794-1839 (fixed 60px circle bottom/right 28px; infinite
+         bounce; tooltip only on hover).
+  Fix: use env(safe-area-inset-bottom), 56px desktop / 48-52px mobile, ensure
+       it does not cover CTAs/footer links at 320px (add bottom padding to
+       body/footer if needed); pause animation with reduced motion; tooltip is
+       fine to omit on touch.
+  Done when: at 320px the button does not cover any interactive element.
+
+[RESP-13] P3 - Weekly schedule table can squeeze on mobile
+  Where: activities.html:269-306 (inline-styled table inside overflow-x:auto
+         card).
+  Fix: verify horizontal scrolling wrapper works with visible scroll affordance;
+       consider stacking rows as cards under 480px; ensure headers remain
+       associated (scope attributes).
+  Done when: table readable at 320px without page-level horizontal scroll.
+
+[RESP-14] P3 - Form fields use ~15.2px font -> iOS Safari zoom on focus
+  Where: style.css:1582-1593 (.form-control font-size 0.95rem), select/input.
+  Fix: set form controls to 16px on mobile (and generally >=16px), keep
+       comfortable 44px+ touch height.
+  Done when: focusing inputs on iOS does not zoom the page (test device/emulation).
+
+[RESP-15] P3 - Missing intermediate tests at 360, 390, 414, 600, 1280, 1440
+  Fix: include viewport matrix in QA (Section 9.2) and fix any breakpoints
+       discovered; add responsive screenshots if tooling available.
+
+--------------------------------------------------------------------------------
+3.3 HTML VALIDITY, LINKS, STRUCTURE  (HTML)
+--------------------------------------------------------------------------------
+[HTML-01] P0 - Duplicate id attributes on 4 pages
+  Evidence:
+    index.html:
+      id="nursery"            twice: lines 226, 262 (Lower + Upper Nursery)
+      id="btn-nursery-enroll" twice: lines 257, 293
+    insights.html:
+      id="nursery"            twice: lines 127, 164
+      id="kg"                 three times: lines 201, 237, 275 (KG, CLASS 1, CLASS 2)
+      id="btn-nursery-enroll" twice: lines 158, 195
+      id="btn-kg-enroll"      three times: lines 232, 270, 306
+    activities.html:
+      id="storytelling"       twice: lines 122, 157 (Storytelling + Abacus)
+    contact.html:
+      id="btn-call-us"        twice: lines 62, 65 (two phone links in same card)
+  Impact: invalid HTML; broken #anchors/aria references (first match wins);
+          duplicate IDs confuse assistive tech and tests.
+  Fix: unique semantic IDs (e.g. lower-nursery, upper-nursery, kg, class-1,
+       class-2, btn-call-primary, btn-call-secondary, abacus) and update
+       all href/anchor targets and any JS/test references.
+  Done when: automated duplicate-id scan returns zero on all pages.
+
+[HTML-02] P1 - Broken internal anchor links; wrong anchor mappings
+  Evidence:
+    index.html footer lines 492-499: href="#kg", "#1", "#2", "#3", "#4",
+      "#5" have no matching ids on index.html. Also lines 492-493 both point
+      to "#nursery" for Lower and Upper Nursery.
+    insights.html footer lines 398-406: both nursery links "#nursery";
+      "#1".."#5" have no targets (only Class 1/2 exist, with duplicate "kg").
+    index.html footer line 495-499 lists CLASS 3/4/5 which do not exist on
+      the site at all.
+  Fix: align footer program lists with actual program offering (Section 8),
+       use real unique ids on cards, or link to insights.html#program-anchor
+       from other pages (on index, targets don't exist for #kg because KG card
+       is not on the home preview). Prefer linking to insights.html#kg etc.
+       from index; on insights use #playgroup/#lower-nursery/#upper-nursery/
+       #kg/#class-1/#class-2. Remove Class 3-5 links unless content exists.
+  Done when: custom link checker reports zero internal anchors without target;
+             footer program links navigate to the right card.
+
+[HTML-03] P1 - Duplicate "Storytelling" section labeled "Abacus" with wrong image
+  Where: activities.html:121-154 (Storytelling) and activities.html:156-189
+         (copy-pasted section; id also "storytelling"; heading "Abacus";
+         image still images/storytelling.png line 161; alt still "Teacher
+         reading stories..."; description describes abacus).
+  Fix: give second section id="abacus", obtain/provide a real Abacus image
+       (owner may need to supply; temporary use a designed placeholder clearly
+       marked for replacement, not a duplicate of storytelling image), update
+       alt text, nav/footer links if needed; update footer Activities links
+       to include Abacus.
+  Done when: no duplicated storytelling image/section; abacus section has
+             unique id/content/alt.
+
+[HTML-04] P1 - Orphaned training.html with stale/placeholder data
+  Where: training.html exists (391 lines) and links to itself in its nav
+         (line 29) but all other pages comment out Training links
+         (index.html:36,482; insights.html:29,391; activities.html:29,352;
+         gallery.html:122,384; contact.html:29,404).
+  Impact: live URL indexed/shared by accident with Coimbatore placeholder
+          address/phone (training.html:358-366) and personal-looking teacher
+          names; inconsistent navigation.
+  Fix: owner decision (Section 8): (a) publish it - un-comment nav/footer
+       links on all pages and fix all content/contact data, or (b) remove the
+       page (and add redirect to home if anyone has the URL). Do not leave in
+       limbo.
+  Done when: training.html is either fully linked + consistent, or deleted
+             with redirect/404 handling.
+
+[HTML-05] P1 - Conflicting company contact data across pages
+  Evidence (real-looking data vs fake placeholders):
+    Real Kolkata address: BF-25, Vivekananda Sarani, Hanapara, Kestopur,
+      Kolkata, West Bengal 700102 (index.html:508; contact.html:86,119;
+      insights.html:416).
+    Fake Coimbatore address: "123, Rainbow Street, Blossom Nagar, Coimbatore
+      - 641001" (gallery.html:400,421; activities.html:369; training.html:358;
+      contact.html:291 map text; insights.html footer? no, insights uses
+      Kolkata address but phone placeholder).
+    Phones: +91 79807 37442 and +91 98307 93304 (index.html:512; contact.html
+      63,65,126,127); fake +91 98765 43210 on contact quick CTA 367, footer
+      424, insights footer 420, gallery 404, activities 373, training 362.
+    Email: mailto hello@angeldalepreschool.com but displayed text
+      angeldaleschool@gmail.com (index.html:516-517); contact uses hello@
+      (97,134), footer contact.html:428 uses hello@, gallery/activities/training
+      have no email in footer.
+    WhatsApp links: mix of wa.me/919876543210 (fake placeholder) and
+      wa.me/917980737442 (real first phone).
+  Fix: create one canonical contact data source (Section 6.3) and replace every
+       occurrence; all tel: links must match displayed numbers; all wa.me links
+       use the canonical WhatsApp number with proper URL encoding.
+  Done when: grep for "9876543210", "Rainbow Street", "Blossom Nagar",
+             "Coimbatore", "hello@angeldalepreschool.com" yields only the
+             owner-approved values, and all pages match.
+
+[HTML-06] P1 - Wrong tel: href on second phone number
+  Where: contact.html:127 text "+91 98307 93304" links to tel:+917980737442
+         (duplicate of first number); quick card line 65 has correct
+         tel:+919830793304.
+  Fix: use canonical numbers from Section 6.3; verify every tel: href.
+  Done when: tapping each phone opens the displayed number.
+
+[HTML-07] P1 - Conflicting opening hours across pages
+  Evidence:
+    index.html:521 / contact.html:61,148: Mon-Sat 9:30 AM - 2:30 PM
+    contact.html:141: School Hours 10:00 AM - 2:00 PM
+    gallery.html:408, activities.html:377, training.html:366,
+    contact.html:432, insights footer:424: Mon-Sat 8:30 AM - 1:30 PM
+  Fix: canonical hours from owner; update all locations + JSON-LD
+       openingHoursSpecification + FAQ if affected.
+  Done when: grep for "AM" hours matches canonical value everywhere.
+
+[HTML-08] P1 - Contact form silently discards every submission
+  Where: contact.html:181 <form id="contact-form" novalidate> has no action or
+         method; js/script.js:228-252 intercepts submit, validates, then fakes
+         a 1500ms timeout and shows the success box without sending anything.
+  Impact: admission enquiries are lost; users are told "We've received your
+          message" falsely. This is the most business-critical functional bug.
+  Fix: wire a real endpoint (see Phase 4 / Section 5): Formspree, Web3Forms,
+       FormSubmit, Netlify Forms (if host changes), or a serverless function;
+       POST via fetch with real success/error states and retry guidance;
+       keep honeypot/spam protection; add privacy notice/consent checkbox.
+  Done when: a test submission arrives in the configured inbox/dashboard and
+             the UI shows success only after HTTP 2xx; network/offline error
+             shows actionable error message.
+
+[HTML-09] P2 - Program/age information conflicts across pages and footer
+  Evidence:
+    index.html:193 Playgroup 2-3; :229 Lower Nursery 3-4; :266 Upper Nursery
+      4-5; footer adds KG 5-6, Class 1 6-7, Class 2 7+, Class 3 8+, Class 4
+      9+, Class 5 10+ (491-499; many nonexistent).
+    insights.html: KG "Ages 5+ Years" (line 204); Class 1 "6+"; Class 2 "7+";
+      only 6 cards; footer promises up to Class 5.
+    contact.html:226-232 age options: 2 Playgroup, 3 Nursery, 4 KG, 5 KG;
+      program select (236-241): playgroup, nursery, kg, other - no Upper
+      Nursery, no Class 1/2, age mapping ambiguous.
+    Brand says "Pre-Primary School" yet insights includes Class 1 & 2.
+  Fix: owner confirms canonical program list + age ranges; update index
+       preview, insights, contact form options, footer lists, meta
+       descriptions. Avoid claiming classes that don't exist.
+  Done when: a single program table (Section 6.3) is reflected identically in
+             all pages and form dropdowns.
+
+[HTML-10] P2 - Stale/placeholder content details
+  Evidence: "© 2025" in footers while current admissions are 2026-27 (all
+    pages); "since 2017" + hero stat "8yrs" (index.html:88,463; likely 9+
+    years by 2026-27); social links all href="#" (index.html:466-468 and
+    footers); Privacy Policy/Terms of Use/Sitemap href="#" (index 530-532);
+    training footer links all "#" (348-351); map is a fake placeholder embed
+    (contact.html:295-305, Coimbatore coordinates) and "Open in Google Maps"
+    points to Coimbatore (309).
+  Fix: dynamic copyright year (or 2026), accurate years stat or remove,
+       real social URLs or remove icons, real privacy/terms pages or remove
+       links, real Google Maps embed + directions link for BF-25 Kolkata
+       address (use owner-confirmed place link / Plus Code).
+  Done when: zero href="#" placeholder links remain except documented
+             intentional no-ops (prefer none); map pin matches school address.
+
+[HTML-11] P2 - Missing SEO/metadata fundamentals
+  Evidence: titles + meta descriptions exist (good); missing on all pages:
+    rel="canonical", Open Graph/Twitter meta + og:image, favicon (no
+    favicon.ico or <link rel="icon">), apple-touch-icon, theme-color,
+    robots.txt, sitemap.xml, JSON-LD LocalBusiness/Preschool, branded 404.html.
+  Fix: see SEO section 3.6.
+  Done when: all pages have canonical, OG/Twitter, icons; /robots.txt and
+             /sitemap.xml live; structured data passes Rich Results test.
+
+[HTML-12] P2 - Invalid lightbox markup (src="") and inline onerror script
+  Where: index.html:553 and gallery.html:436 <img src="" ...>; index.html:99
+         inline onerror JS rewriting src.
+  Impact: empty src is invalid/historically triggers request to page URL;
+          inline JS conflicts with future CSP.
+  Fix: omit src until opened (or use hidden placeholder), set src via JS;
+       remove inline onerror handler; implement proper image fallback in JS
+       if needed.
+  Done when: validator clean; no inline event handlers.
+
+[HTML-13] P2 - ARIA/markup misuse
+  Where: nav role="menubar" with role="menuitem" on regular links
+         (all pages, e.g. index.html:31-38) - menubar pattern requires arrow
+         key navigation and is wrong for a site nav; use plain <nav><ul><li><a>.
+         aria-hidden="true" on .hero-image-wrap (index.html:95) contains the
+         meaningful hero image with alt text - remove aria-hidden.
+         hamburger lacks aria-controls="nav-menu"; footer logo link lacks
+         accessible name context (repeats "Angel Dale"); decorative emoji not
+         marked aria-hidden; <details> summary shows static "+" even when open.
+  Fix: clean semantic nav, add aria-controls, hide decorative emojis, use
+       proper landmarks/headings (see A11Y).
+  Done when: axe-core reports zero serious/critical issues (or documented
+             exceptions approved).
+
+[HTML-14] P3 - Inline styles scattered through HTML (maintainability)
+  Where: e.g. index.html:133,460; insights.html:63,67,70..., contact.html
+         many; activities.html table styles 270-305; training inline styles;
+         gallery.html <style> block 10-102. Hundreds of style="" attributes.
+  Fix: extract to CSS classes/component styles during redesign; keep only
+       dynamic data styles if any (none needed).
+  Done when: HTML mostly class-driven; responsive changes live in CSS.
+
+[HTML-15] P3 - Non-URL-safe image filenames + inconsistent extensions
+  Where: "Copy of DSC_3420.JPG" ... "Copy of DSC_3453.JPG" (gallery 282-314,
+         index 355); "WhatsApp Image 2026-08-21 at 11.53.14.jpeg" (index 367,
+         gallery? index only); uppercase .JPG extension across all photos;
+         .png files that are actually JPEG (PERF-04).
+  Fix: rename outputs to lowercase kebab-case slugs (e.g.
+       gallery-annual-day-01-800.webp) via pipeline; never hand-edit encoded
+       URLs.
+  Done when: no shipped image filename contains spaces or uppercase extensions.
+
+[HTML-16] P3 - Gallery filter semantics and inaccurate captions/alts
+  Where: gallery.html:151-157 filter buttons (ids filter-classroom etc. don't
+         match data-filter values annualday/rathyatra/rc/events; no aria-pressed);
+         lines 161-319 many repeated generic alt ("Cozy classroom at Angel
+         Dale" for all annual day; "Children doing art and craft" for rath
+         yatra; "Children playing outdoors" for rc/events); captions all
+         "Outdoor Playtime" for rc/events.
+  Fix: meaningful per-photo alt text and captions (ask owner or describe
+       actual photo carefully); add aria-pressed and announce filtering
+       result count; keep filter button labels aligned with data values.
+  Done when: every photo has unique, descriptive alt/caption; filters
+             keyboard/AT accessible.
+
+[HTML-17] P3 - contact.html quick card accessibility/heading hierarchy
+  Where: trust-cards use <h4> directly under section (no h2/h3); "Call Us"
+         card has two buttons with same id (HTML-01); map iframe title is
+         good; FAQ summaries styled with inline styles. Headings skip levels
+         on index (trust h4 after h2) and activities (h4 cards under h2).
+  Fix: logical heading order (h2 sections, h3 cards) across pages; styles
+       decoupled from tag levels if needed.
+  Done when: heading-outline check passes (single h1, no skipped levels).
+
+[HTML-18] P3 - Label/structural nitpicks
+  Where: gallery.html inline <style> in head; section lacking aria-label on
+         some; index.html:295 "Upper Nursery" enroll button says "Enroll in
+         Nursery" (same label as lower); duplicate ids already listed.
+  Fix: clean copy/labels; move inline style out.
+
+--------------------------------------------------------------------------------
+3.4 JAVASCRIPT  (JS)
+--------------------------------------------------------------------------------
+[JS-01] P1 - Every module initializes twice -> duplicate listeners
+  Where: js/script.js top-level calls:
+           line 117 initScrollReveal();
+           line 181 initLightbox();
+           line 255 initContactForm();
+           line 289 animateCounters();
+           line 317 initGalleryFilter();
+         and again on DOMContentLoaded lines 340-347 calling all of them plus
+         handleNavScroll.
+  Impact: two observers per reveal element; two click/submit handlers on
+          lightbox, form, gallery filters; counters run two intervals; double
+          work; subtle bugs when toggling. (Hamburger/nav scroll are separate.)
+  Fix: single initialization path. Since script is at end of body, either keep
+       immediate calls and remove DOMContentLoaded block, or (preferred) wrap
+       everything in one DOMContentLoaded/init() function or use
+       <script src="js/script.js" defer> and init on DOMContentLoaded once.
+       Make each init idempotent if reused.
+  Done when: adding a temporary console.log in each init prints once per page
+             load; clicking lightbox once opens once; form submit handler
+             fires once.
+
+[JS-02] P1 - Fake contact form submission (see HTML-08)
+  Where: js/script.js:184-253.
+  Additional issues: validation only on blur/submit; no aria-invalid/
+       aria-describedby; error divs not tied to fields; phone regex
+       /^[+\d\s\-()]{7,15}$/ rejects some valid formats? (spaces/country) and
+       accepts characters-only edge cases; success box not aria-live; submit
+       button text replaced with "Sending..." (loses icon/markup if any) and
+       restored to "Send Message" (actual initial label is "Send Message"
+       here - verify); on network failure nothing exists.
+  Fix: real fetch POST; set aria-invalid + link errors; server-side validation
+       still required; status live region; disable button during request with
+       spinner text while preserving accessible name; handle non-2xx and
+       network errors; reset only on success; honeypot field + timestamp or
+       provider spam protection; optional privacy consent checkbox.
+  Done when: real test message received; error states tested (offline, 4xx/5xx).
+
+[JS-03] P1 - Lightbox uses thumbnail src, lacks accessibility & UX polish
+  Where: js/script.js:120-181; markup index.html:549-556, gallery.html:432-439.
+  Issues: full-size source assumed (should use optimized data-full variant);
+       currentIndex/idx captured bug potential: listener uses idx from
+       forEach closure; filtered hidden items still navigable; no focus trap,
+       focus restore, aria-hidden management; close button only glyph; no
+       caption/alt update; no loading state; background click closes (good);
+       Escape/Arrow keys (good) but duplicated listeners due JS-01.
+  Fix: collect items array of {thumb, full, alt, caption}; open at data-full
+       (with fallback); set alt and caption; focus close button; trap Tab;
+       return focus to trigger; aria-modal + role dialog already; hide
+       non-active items from nav when filtered; add loading indicator; swipe
+       optional; handle image load error gracefully. Respect reduced motion.
+  Done when: keyboard-only user can open, navigate, close and returns to
+             triggering thumbnail; lightbox image <= 300 KB; captions display.
+
+[JS-04] P1 - Fragile mobile menu handler (see RESP-05)
+  Where: js/script.js:21-68.
+  Issues: touchstart+preventDefault + 400ms timestamp guard is a workaround
+       that can block scrolling gestures on the button area; duplicate
+       listener if init double; menu not closed on resize/Escape; tabs reach
+       hidden links; `document.body.style.overflow` conflicts with lightbox
+       overflow state (both set body.style.overflow directly -> closing one
+       may unlock the other). Manage shared scroll lock (data attribute/class
+       or counter) or keep simple enough.
+  Fix: rewrite cleanly as described in RESP-05; use class for scroll lock
+       instead of inline style where possible.
+  Done when: no double-toggle on touch devices; Escape/resize close works;
+             opening lightbox from page with open menu impossible (menu closes
+             first if link clicked).
+
+[JS-05] P2 - Content invisible if JS fails (progressive enhancement)
+  Where: css/style.css:1844-1875 (.reveal, .reveal-left, .reveal-right start
+         opacity:0/transform translate); JS adds .visible via
+         IntersectionObserver. No <noscript> fallback.
+  Impact: if JS errors/blocked/observer unsupported, most sections stay
+          invisible (about, sections, cards).
+  Fix: default visible; add a `js` class to <html> in an early inline script
+       or use CSS @media (scripting: enabled) guard / add `<noscript>` style
+       override; only hide when JS active. Keep observer; ensure content
+       visible when prefers-reduced-motion.
+  Done when: with JavaScript disabled, all text/images/sections render; with
+             JS enabled, animations still work.
+
+[JS-06] P2 - Smooth scroll ignores reduced motion and fixed offset mismatch
+  Where: js/script.js:81-94 (offset=80 for all anchors; window.scrollTo smooth).
+  Issues: fixed 80px top offset doesn't match scrolled navbar height (~68-70)
+       or mobile drawer state; no reduced-motion check; hash history not
+       updated; `href="#"` ignored then jumps to top natively.
+  Fix: CSS `scroll-behavior:smooth` + `scroll-margin-top` on sections
+       (header height variable) and/or JS only when reduced motion not
+       requested; use scrollIntoView with block start; update focus/history
+       optional.
+  Done when: #map/#playgroup etc. land below fixed header; reduced motion
+             scrolls instantly.
+
+[JS-07] P2 - Hard-coded active nav duplicated by JS; logic fragile
+  Where: each HTML has class "active" hard-coded on current link; js/script.js:
+         71-79 setActiveNavLink compares link href to last path segment. On
+         trailing slashes pathname `.../` gives '' and linkHref 'index.html'
+         only handled via `(currentPage === '' && linkHref === 'index.html')`
+         - works but unnecessary; can mark multiple active if hrefs match? No.
+  Fix: if using Astro/template, set active via layout prop; if static, keep
+       hard-coded and delete JS helper, or compute robustly with URL API.
+  Done when: only one nav link active per page; training/contact CTA styling
+             still correct.
+
+[JS-08] P2 - Counter animation duplicates; lacks cleanup/reduced motion
+  Where: js/script.js:258-289; double init from JS-01; uses setInterval(16)
+         no clear on page hide; updates textContent with unformatted numbers.
+  Fix: run once; cancel on completion; respect reduced motion (set final
+       numbers immediately); format numbers with locale if >999.
+  Done when: counters animate once, final values remain correct with JS
+             disabled and reduced motion.
+
+[JS-09] P3 - Gallery filter reflow hack
+  Where: js/script.js:292-317 (display toggling + opacity setTimeout).
+  Fix: toggle hidden/class, use aria-pressed, announce count, optional URL
+       param; no inline opacity timeout; smooth but respect reduced motion.
+  Done when: filters work by click and keyboard; state clear.
+
+[JS-10] P3 - Global script loaded on pages without features; missing guards
+  Where: every page includes js/script.js; navbar selector not null-guarded
+       (`const navbar = document.querySelector('.navbar')`; handleNavScroll
+       and outside-click reference it; all pages do have navbar but future
+       pages may not); no error handling; no 'use strict' issue (present).
+  Fix: null-guard all querySelectors; split modules or keep tiny (~10 KB) with
+       guards; if Astro, include only needed scripts or keep single file.
+  Done when: no console errors on any page; null-safe.
+
+--------------------------------------------------------------------------------
+3.5 ACCESSIBILITY  (A11Y)
+--------------------------------------------------------------------------------
+[A11Y-01] P1 - Color contrast failures
+  Where: style.css tokens :root lines 10-24: --primary #F48FB1, --primary-dark
+         #E57399, --secondary #FCE4EC, --text-light #6B6B6B, --text-muted
+         #9E9E9E; white text on primary gradient buttons (164-168 etc.);
+         .section-badge primary-dark on secondary; small muted labels.
+  Evidence: approx contrast white on #F48FB1 ~2.1:1, white on #E57399 ~3.1:1
+            (fail 4.5:1 normal text); #9E9E9E on white ~2.8:1 (fail).
+  Fix: darken button/badge/link backgrounds to achieve >=4.5:1 with white
+       text (e.g. deep rose range around #AD1457/#C2185B) while keeping the
+       warm palette; use --text-light (#6B6B6B passes ~5.3:1) instead of
+       #9E9E9E for meaningful small text; verify all pairs with axe/contrast
+       checker, including footer text rgba(255,255,255,.6) on #1a1a2e
+       (approx ~7:1 ok, but .45 bottom text may be ~4.1:1 - check).
+  Done when: axe color-contrast rule passes for all text (>=4.5:1 normal,
+             >=3:1 large).
+
+[A11Y-02] P1 - Missing focus-visible styles; outline removal
+  Where: global; .form-control outline:none (1592) relies on box-shadow (okay
+         but add explicit); buttons/links rely on UA default which may be
+         clipped by rounded/overflow:hidden cards; no consistent focus ring.
+  Fix: add `:focus-visible { outline: 3px solid <high-contrast>; outline-offset: 2px; }`
+       with dark rose/blue variant for dark footer; ensure hamburger/lightbox/
+       filter buttons/links clearly focused.
+  Done when: tabbing through every page shows clear focus indicator on all
+             interactive elements.
+
+[A11Y-03] P1 - No skip link, no <main> landmark
+  Where: all pages: body starts navbar then sections; no <main>, no skip link.
+  Fix: add `<a class="skip-link" href="#main">Skip to content</a>` as first
+       focusable element; wrap page content between nav and footer in <main
+       id="main">; style skip link to appear on focus.
+  Done when: axe landmarks/skip link rules pass; first Tab reveals skip link.
+
+[A11Y-04] P1 - ARIA misuse & broken associations
+  Where: role=menubar/menuitem on nav (all pages); aria-hidden on hero image
+         wrapper (index.html:95); hamburger no aria-controls; duplicated IDs
+         break anchors; filter buttons lack aria-pressed; form errors not
+         associated (see JS-02); lightbox lacks focus management (JS-03);
+         hero stat animated numbers not aria-hidden/live (screen reader sees
+         changing text? textContent changes may announce; consider aria-hidden
+         on animating digits + sr-only final value).
+  Fix: apply semantics per fixes above; add `aria-expanded` + `aria-controls`;
+       keep aria-hidden only on truly decorative elements; mark changing
+       counters (aria-hidden visual + visually-hidden static text or
+       aria-live off).
+  Done when: axe ARIA rules pass; screen reader walkthrough (NVDA/VoiceOver or
+             accessibility tree inspection) reads pages coherently.
+
+[A11Y-05] P2 - Emojis read aloud; decorative icons not hidden
+  Where: nav logo flower (all pages), section badges, buttons ("Enroll Now
+         with emoji"), social links (emoji inside with aria-label - label
+         overrides content for links, okay), lightbox overlay "magnifier",
+         quote marks, etc.
+  Fix: wrap decorative emoji in `<span aria-hidden="true">...</span>` or
+       replace with CSS/SVG icons for critical UI; keep one label per control.
+  Done when: screen reader does not announce redundant emoji names.
+
+[A11Y-06] P2 - No prefers-reduced-motion support (see PERF-13)
+  Fix: CSS media query; also JS smooth scroll/counters/reveal.
+  Done when: reduced-motion emulation removes looping/floating motion.
+
+[A11Y-07] P2 - Form accessibility and mobile ergonomics
+  Where: contact.html:181-279; js/script.js:184-253; CSS 1563-1635.
+  Issues: errors have no role/aria-live/aria-describedby; no aria-required
+       needed (native required present but form has novalidate); selects
+       missing placeholder labels semantics (first option disabled selected -
+       fine visually, ensure label associated via for/id - labels exist);
+       no autocomplete on child fields (fine); no fieldset for radio none;
+       error color #e53935 on white is okay contrast but small text 0.8rem;
+       success box no role=status/aria-live; form has no privacy notice.
+  Fix: associate each error via aria-describedby and aria-invalid; aria-live
+       status region for form result; font-size >=16px; add privacy consent
+       line with link; keep visible labels (already present - good).
+  Done when: NVDA/VoiceOver announces validation errors and success.
+
+[A11Y-08] P3 - Tap targets and misc
+  Where: nav links ~38px tall (340-348 padding 8px 16px with 0.95rem);
+         footer links small; social icons 38-40px; breadcrumbs small; based on
+         0.88rem text. Target >=44x44 CSS px for primary nav/controls (hamburger
+         already 48px).
+  Fix: increase padding/min-height on mobile for links/icons; keep visual size
+       if needed via padding.
+  Done when: mobile Lighthouse tap-target audit passes (no undersized targets
+             in primary nav/controls).
+
+--------------------------------------------------------------------------------
+3.6 SEO / DISCOVERABILITY  (SEO)
+--------------------------------------------------------------------------------
+[SEO-01] P2 - No canonical URLs
+  Where: all pages <head>. Add <link rel="canonical"
+         href="https://angeldaleschool.com/<page>.html"> matching final URL
+         format (confirm domain https://angeldaleschool.com; CNAME has no www).
+  Done when: every indexable page (excluding training if removed) has canonical.
+
+[SEO-02] P2 - No social sharing metadata (OG/Twitter)
+  Fix: per-page og:title/description/url/type + og:image (create optimized
+       1200x630 social image, <=200 KB, absolute URL) + twitter:card
+       summary_large_image. Also theme-color and og:site_name/locale.
+  Done when: Open Graph debugger/preview renders title + image per page.
+
+[SEO-03] P2 - No favicons / manifest
+  Fix: create /favicon.ico, /favicon.svg (flower/Angel Dale mark), apple-touch-
+       icon 180x180, 192/512 png + site.webmanifest; link in all heads.
+  Done when: /favicon.ico returns 200; browser tab shows icon.
+
+[SEO-04] P2 - No robots.txt, sitemap.xml, 404.html
+  Fix: robots.txt allowing all (exclude nothing sensitive) + Sitemap URL;
+       sitemap.xml listing canonical page URLs with lastmod; branded 404.html
+       (links home/gallery/contact) for GitHub Pages/Netlify.
+  Done when: /robots.txt, /sitemap.xml, /404.html return 200; nonexistent URL
+             shows branded 404.
+
+[SEO-05] P2 - No structured data (LocalBusiness/Preschool)
+  Fix: JSON-LD on home/contact with name, url, logo, image, description,
+       telephone, address (PostalAddress Kolkata values), geo (from real map),
+       openingHoursSpecification (canonical hours), sameAs (real social URLs),
+       areaServed. Validate with Google Rich Results Test.
+  Done when: valid JSON-LD present, no errors in Rich Results test.
+
+--------------------------------------------------------------------------------
+3.7 INFRASTRUCTURE / TOOLING / HYGIENE  (INFRA)
+--------------------------------------------------------------------------------
+[INFRA-01] P1 - No build, optimization, validation, or test tooling
+  Evidence: no package.json, no scripts, no CI, no image pipeline, no HTML
+            validation, no link checker. README.md is 2 lines.
+  Fix: add package.json with scripts (dev/serve, images/optimize, build (if
+       adopted), validate:html, check:links, lighthouse optional); add CI
+       (GitHub Actions) optional; document in README.
+  Done when: fresh clone can reproduce optimized images and validate in one
+             command; README explains workflow.
+
+[INFRA-02] P1 - Hosting/deployment is implicit and constrains solutions
+  Evidence: CNAME angeldaleschool.com; GitHub remote; server.js not runnable on
+            GitHub Pages; Jekyll ignores underscore paths; no deploy docs.
+  Fix: document current host + branch (verify in GitHub repo Settings > Pages);
+       decide hosting (Section 5). If staying on GitHub Pages, use static
+       output + GitHub Actions deploy for Astro, and use third-party form
+       endpoint. If moving to Cloudflare Pages/Netlify, redirect dev docs and
+       add headers/redirects config there; keep custom domain + HTTPS.
+  Done when: deploy process is documented and reproducible; custom domain,
+             HTTPS, and existing URLs work.
+
+[INFRA-03] P1 - 300+ MB of binaries committed (including RAW/VIDEO)
+  Evidence: git pack 301.93 MiB; /images 316.5 MB; A4.ARW 48.3 MB,
+            DSC_5398.MOV 10.8 MB, 16 MB photos in history.
+  Fix: remove unused/raw files from working tree; .gitignore originals and
+       raw formats; add optimized web assets only. Removing files in a new
+       commit does NOT shrink existing git history; if repo size matters,
+       coordinate `git filter-repo` history rewrite + force-push with owner
+       approval (and note GitHub Pages/forks impact). At minimum stop adding
+       future bloat and document master storage location.
+  Done when: no .ARW/.MOV in HEAD tree; shipped assets <= ~10 MB; repo policy
+             documented; history cleanup decision recorded.
+
+[INFRA-04] P2 - Dev server caching/compression/limits
+  See PERF-11. server.js is acceptable for simple local dev but:
+    - no compression/ETag/Range/HEAD support
+    - Cache-Control no-cache for all files
+    - reads full 15 MB images into memory per request (slow if testing originals)
+    - MIME map lacks .mov/.heic/etc (irrelevant after cleanup)
+    - Directory redirect logic fine; path traversal guard fine.
+  Fix: either keep minimal with better headers, or replace with `npx serve`/
+       Astro/Vite dev server and update .vscode tasks/launch + README-RUN.md.
+  Done when: documented command runs site; no broken VS Code tasks.
+
+[INFRA-05] P2 - Outdated docs and VS Code config tied to old assumptions
+  Evidence: README.md only title lines 1-2; README-RUN.md claims no build
+            step and documents external deps (Google Fonts, unpkg) that will
+            change; .vscode/tasks.json runs `node server.js 8080`;
+            launch.json opens localhost:8080/index.html.
+  Fix: rewrite README.md as project handoff (stack, commands, structure,
+       content update guide, image pipeline, deploy, env/form endpoint,
+       contact facts); keep README-RUN.md or fold in; update .vscode if dev
+       command changes.
+  Done when: a new developer/AI can run, edit, optimize, test, deploy from docs.
+
+[INFRA-06] P2 - No security headers, CSP, or privacy page
+  Evidence: no _headers/netlify.toml/vercel.json; inline styles/scripts
+            prevent strict CSP currently; contact form will collect personal
+            data (parent name, phone, child name/age) - no privacy notice,
+            no consent, no retention policy. India DPDP Act, 2023 applies.
+  Fix: after removing inline onerror and (ideally) external unpkg/fonts,
+       add CSP (default-src 'self'; img-src 'self' data:; style-src 'self'
+       'unsafe-inline' if inline styles remain; form-action/connect-src
+       specific to form provider) + X-Content-Type-Options nosniff,
+       Referrer-Policy strict-origin-when-cross-origin, Permissions-Policy;
+       configure on chosen host (Cloudflare/Netlify support header files;
+       GitHub Pages does not). Add privacy policy page linked from footer and
+       form ("We use your details only to respond to this enquiry...").
+  Done when: securityheaders scan acceptable on chosen host; privacy page
+             live and linked; form includes consent notice.
+
+[INFRA-07] P3 - No automated quality gates
+  Fix: add GitHub Action (or local scripts) running html-validate, link check,
+       maybe Lighthouse CI budgets (perf >=90, a11y >=95, LCP <=2.5s,
+       transfer size budgets); optional image-dimension check. Keep CI cheap
+       (no repo bloat).
+  Done when: scripts exist and pass on final branch; optional workflow runs.
+
+[INFRA-08] P3 - Branch/deploy ambiguity (main vs master)
+  Evidence: remotes origin/main (HEAD) and origin/master both exist; local
+            branch main. CNAME live site source unknown from repo alone.
+  Fix: verify GitHub Pages source branch; document; delete/archive stale
+       remote branch only with owner approval; keep work branch merged via PR.
+  Done when: deployment source documented; all work on
+             fix/performance-responsive-overhaul (or agreed branch) merged.
+
+--------------------------------------------------------------------------------
+3.8 DESIGN / UX CONSISTENCY  (UX)
+--------------------------------------------------------------------------------
+[UX-01] P2 - Inconsistent visual system and dead legacy styles
+  Evidence: style.css has unused legacy .course-card* (741-813) and
+            .gallery-full-* (1262-1299) styles alongside active .insight-card;
+            inline styles create one-off designs; three different card
+            styles for programs/trust/activities; duplicated CSS+inline in
+            gallery.
+  Fix: consolidate design tokens and components during refactor; remove dead
+       rules; unify card/button/badge patterns.
+  Done when: visual audit shows consistent spacing, radii, buttons; no dead
+             CSS blocks remain (grep confirms).
+
+[UX-02] P2 - Footers differ page-to-page (content & links)
+  Evidence: index footer lists 9 programs incl. nonexistent Class 3-5 and KG;
+            insights footer lists Playgroup..Class 5 (links broken); gallery/
+            activities footers show fake Coimbatore address+phone; training
+            footer has placeholder "Training Areas" all "#"; some footers
+            lack email. Same logo tagline present.
+  Fix: create ONE shared footer component/data source (Astro component or
+       templating) rendered identically on every page with canonical info and
+       only real links.
+  Done when: footers byte-identical content-wise across pages (except current
+             active link), verified visually + via shared component.
+
+[UX-03] P2 - Dead placeholder links everywhere
+  Where: social icons href="#" (index 466-468, all footers); Privacy/Terms/
+         Sitemap href="#" (index 530-532 etc.); training footer insight links
+         "#"; gallery filter IDs mismatched; "Sitemap" footer link could point
+         to /sitemap.xml.
+  Fix: real URLs or remove; never ship "#" interactive links.
+  Done when: no href="#" in shipped HTML (except controlled JS toggles using
+             buttons, not anchors).
+
+[UX-04] P2 - Gallery experience: loading, captions, lightbox wait
+  (see HTML-16, JS-03, PERF-12). Generic alt/caption paragraphs repeated;
+  lightbox shows blank while huge image downloads; no skeleton/placeholder
+  colors. Fix covered in image/lightbox phases; add tiny blur/color
+  placeholder or consistent aspect-ratio boxes; captions unique.
+
+[UX-05] P2 - Contact page inconsistencies confuse users
+  Hours and phone contradictions (HTML-05/06/07); fake map location vs
+  Kolkata address; WhatsApp links with fake number; FAQ says program ages
+  playgroup 2-3, nursery 3-4, kg 4-5 while insights KG 5+ and classes 1/2
+  exist. Fix via canonical data sheet (Section 6.3).
+
+[UX-06] P3 - Small polish issues
+  - index.html:293 Upper Nursery enroll button label says "Enroll in Nursery"
+    (copy/paste from lower).
+  - Hero title uses Lobster Two while rest uses Baloo 2; verify brand intent.
+  - Trust section uses h4 cards under h2 (no h3) - hierarchy polish.
+  - Force a visible active/hover/focus state on gallery filter buttons.
+  - Meta description/admissions year "2026-27" vs footer ©2025.
+  - Add loading/disabled states on CTA where relevant (form submit).
+  - Optional: add small "back to top" not required; keep scope controlled.
+
+================================================================================
+4. IMAGE INVENTORY AND OPTIMIZATION MAP
+================================================================================
+Full inventory in Appendix A. Every referenced image needs derivatives.
+
+4.1 Display context and target widths
+  - Home hero (desktop, right column): max rendered ~546 px CSS wide ->
+    derivatives 600/900/1200w (desktop variants), mobile 480/720w portrait.
+    Target LCP image <= 180 KB (AVIF/WebP preferred, JPEG fallback).
+  - Home about (HERO.JPG): ~546px -> 600/900w WebP/AVIF/JPEG, <= 120 KB.
+  - Gallery preview (index) & gallery grid: ~373px (3 cols) / ~570 (2 cols) /
+    full width mobile -> 400/600/800w, target 30-80 KB each.
+  - Lightbox: max-width 900px CSS -> 1200/1600w variant, target <= 250 KB.
+  - Activities section images (~546px wide, 360 high crop) and training
+    image -> 600/900/1200w, <= 120 KB each.
+  - Program/status/social images: none currently.
+  Rule: never serve an image more than 2x its largest CSS display width.
+  Suggested tooling: `sharp` (Node) or Astro's built-in assets (sharp).
+  Formats: AVIF quality ~50-55, WebP ~75-80, JPEG (mozjpeg) ~78-82.
+
+4.2 Reference-to-asset mapping (verify categories/captions with owner)
+  Home/About:
+    images/HERO.JPG (14.9 MB, 6000x4000, 3:2) -> about-classroom-{600,900,1200}.{avif,webp,jpg}
+    images/hero-desktop.jpg (283 KB, 1400x1000, 7:5) -> hero-desktop-{600,900,1200,1600}.{avif,webp,jpg}
+    images/hero-mobile.jpg (157 KB, 800x1000, 4:5) -> hero-mobile-{480,720,900}.{avif,webp,jpg}
+  Home gallery preview:
+    images/A2.JPG (15.0 MB) -> gallery-annual-day-02-*
+    images/Copy of DSC_3420.JPG (10.9 MB) -> gallery-events-01-*
+    images/DSC_5390.JPG (11.6 MB) -> gallery-rabindra-jayanti-01-*
+    images/WhatsApp Image 2026-08-21 at 11.53.14.jpeg (163 KB, 1599x899) -> gallery-preview-06-* (or properly named)
+    images/HERO.JPG (again) -> same optimized about asset
+    images/A6.JPG (16.0 MB) -> gallery-annual-day-05-*
+  Gallery page (20 unique):
+    A1 (15.4 MB) -> annual-day-01
+    A2 (15.0)    -> annual-day-02
+    A3 (14.3)    -> annual-day-03
+    A5 (16.6)    -> annual-day-04
+    A6 (16.0)    -> annual-day-05
+    DSC_9086 (10.7), DSC_9092 (12.7), DSC_9117 (9.6), DSC_9126 (10.7),
+      DSC_9143 (9.5) -> rath-yatra-01..05 (category "rathyatra")
+    DSC_5390 (11.6), DSC_5404 (11.0), DSC_5457 (11.7), DSC_5450 (9.1),
+      DSC_5459 (8.9) -> rabindra-jayanti-01..05 (category "rc")
+    Copy of DSC_3420 (10.9), 3426 (7.8), 3432 (8.1), 3440 (11.1),
+      3453 (8.2) -> events-01..05 (category "events")
+    Note: current alt/captions/categories appear copy-pasted and may not match
+    photos; owner should confirm event grouping and captions before final
+    alt text. Filenames above are proposals; keep mapping documented in
+    README or images manifest.
+  Activities:
+    art-craft.png (825 KB, actually JPEG 1024x1024) -> activity-art-craft-*
+    storytelling.png (868 KB, JPEG 1024x1024) -> activity-storytelling-*
+    dance-music.png (953 KB, JPEG 1024x1024) -> activity-dance-music-*
+    outdoor-play.png (936 KB, JPEG 1024x1024) -> activity-outdoor-play-*
+    abacus -> NEW asset needed from owner (currently reused storytelling.png)
+  Training (if kept):
+    classroom.png (953 KB, JPEG 1024x1024) -> training-classroom-* (or activity-classroom-*)
+  Unused (remove from repo / archive masters):
+    A4.ARW, DSC_5398.MOV, DSC_5485.JPG, 2.png, hero.png,
+    rudrixstudio/1.png, rudrixstudio/COVER.jpg,
+    WhatsApp Image 2026-08-21 at 11.53.16(1).jpeg,
+    WhatsApp Image 2026-08-21 at 11.53.16.jpeg,
+    ChatGPT_Image_Aug_25__2026__12_03_01_PM-removebg-preview.png
+
+4.3 Naming convention for shipped assets
+  /images/optimized/<slug>-<width>.<ext>  (ext avif/webp/jpg)
+  lowercase, hyphens, no spaces, no "Copy of", no uppercase extensions.
+  Consider adding content hash or version query only if caching strategy needs.
+
+================================================================================
+5. TECHNOLOGY STACK DECISION
+================================================================================
+Owner has approved changing the stack. Evaluate two concrete paths; pick one
+after confirming hosting (Section 8). Either way, contact form needs a real
+backend endpoint or third-party form service; all pages stay static.
+
+OPTION A (RECOMMENDED if time allows): Astro static site + sharp + static host
+  - Why: 6 hand-copied pages (navbar/footer/head/CSS divergences) are the root
+    of most consistency defects; Astro components solve shared chrome, head
+    metadata, active nav, and image optimization natively (<Picture>,
+    <Image>, srcset, width/height, lazy by default), zero client JS unless
+    needed, outputs plain static HTML/CSS/JS.
+  - Structure:
+      src/layouts/BaseLayout.astro   (head, SEO, fonts, skip link, Navbar, Footer)
+      src/components/Navbar.astro, Footer.astro, WhatsAppFloat.astro, Lightbox.astro
+      src/pages/index.astro, insights.astro, activities.astro, gallery.astro,
+                 contact.astro (, training.astro if kept), privacy.astro, 404.astro
+      src/content or src/data/site.ts (phones, email, hours, programs, gallery manifest)
+      src/styles/global.css + component styles (CSS custom properties retained)
+      src/assets/images/ (only source images, optimized at build; or pre-generated)
+      public/robots.txt, favicon assets, _redirects etc as host requires
+      scripts/optimize-images.mjs (if preferring pre-generated files over Astro assets)
+  - Config: `output: 'static'`, preserve `/index.html` etc URLs
+    (build.format: 'file' by default gives page.html files - verify links remain
+    exactly index.html, insights.html...). Set `site: 'https://angeldaleschool.com'`.
+  - Deploy: GitHub Pages via Actions (`withastro/action`), or Cloudflare Pages
+    (build `npm run build`, output `dist`). Keep CNAME/domain config; old URLs
+    must keep working. If GitHub Pages classic branch deploy is preferred,
+    commit dist to gh-pages branch via Action (do not edit settings blindly;
+    owner must confirm).
+  - JS: rewrite script.js as small vanilla modules/scripts (menu, lightbox,
+    reveal, form, counters, filter) or inline per page; avoid React/Vue
+    entirely. No hydration needed.
+  - Contact form: Astro static cannot receive POST; use Web3Forms/Formspree
+    (client fetch with access key in HTML - public by design, protect with
+    domain restriction if available + honeypot) OR Cloudflare Pages Function/
+    Netlify Function if moving hosts (keeps key server-side; recommended if
+    spam becomes issue). Document endpoint in README/env example.
+
+OPTION B (LOWEST RISK / FASTEST): Keep vanilla HTML/CSS/JS in place
+  - Fix the 6 HTML files in place; add package.json + sharp script to generate
+    optimized images into images/optimized/; update HTML by hand (or with a
+    small Node script using cheerio to replace img tags - only if careful).
+  - Duplicated navbar/footer remain but standardize now; add a tiny build-time
+    include script (e.g. `scripts/build-html.mjs` injecting partials) only if
+    desired; otherwise careful manual sync + validation script.
+  - Deploy stays as-is (GitHub Pages root). Contact form via Web3Forms/
+    Formspree directly in HTML/JS.
+  - Lower migration risk, but will need discipline to prevent future drift.
+
+OPTION C (NOT RECOMMENDED): Next.js/React/Vue SPA. Overkill for 6 static
+  brochure pages; adds JS/hydration/perf complexity for no benefit. Avoid.
+
+Server.js: can remain local dev helper if Option B; if Option A, use Astro
+`npm run dev` and update .vscode tasks/README; either way document.
+
+================================================================================
+6. TARGET ARCHITECTURE, CONTENT AND SPECS
+================================================================================
+6.1 Page/URL map (preserve existing URLs)
+  / (index.html) Home
+  /insights.html Programs (anchors: #playgroup, #lower-nursery,
+                  #upper-nursery, #kg, #class-1, #class-2 if retained)
+  /activities.html (anchors: #art-craft, #storytelling, #abacus, #dance-music,
+                  #outdoor-play or rename to match content - owner confirm)
+  /gallery.html
+  /contact.html
+  /training.html ONLY if owner keeps it (and add to nav everywhere)
+  /privacy.html (new) and /404.html (new); /robots.txt, /sitemap.xml
+  All internal links relative or root-correct for GitHub Pages project/custom
+  domain. Domain is custom apex angeldaleschool.com -> root-relative paths OK;
+  relative paths already used and work. Keep relative to be safe offline too.
+
+6.2 Image delivery spec (apply to every <img>/<picture>)
+  Requirements per content image:
+  - <picture> with AVIF + WebP sources and JPEG <img> fallback; OR
+    <img srcset="...avif/webp widths" type? (img can't specify type; use
+    <picture> for type variety; simpler <img srcset> with WebP + JPEG src
+    fallback is acceptable if AVIF omitted; best: <picture>).
+  - sizes attribute matching real layout: e.g. hero "(max-width: 768px) 100vw,
+    (max-width: 1024px) 45vw, 546px"; gallery "(max-width: 480px) 100vw,
+    (max-width: 768px) 50vw, 373px".
+  - width and height attributes equal to intrinsic/cropped ratio of that
+    image (prevent CLS); CSS `height:auto` where needed.
+  - loading="lazy" decoding="async" for all non-LCP images; hero image
+    fetchpriority="high", eager (no lazy), decoding async ok.
+  - alt text meaningful and unique; decorative images alt="" + aria-hidden.
+  - Lightbox: data-full pointing to 1200/1600w WebP/AVIF with JPEG fallback
+    (use <picture> dynamically or pick file via currentSrc / data attributes).
+  Example pattern:
+    <picture>
+      <source type="image/avif"
+        srcset="images/optimized/foo-600.avif 600w, images/optimized/foo-900.avif 900w, images/optimized/foo-1200.avif 1200w"
+        sizes="(max-width: 768px) 100vw, 50vw">
+      <source type="image/webp"
+        srcset="images/optimized/foo-600.webp 600w, images/optimized/foo-900.webp 900w, images/optimized/foo-1200.webp 1200w"
+        sizes="(max-width: 768px) 100vw, 50vw">
+      <img src="images/optimized/foo-900.jpg"
+        srcset="images/optimized/foo-600.jpg 600w, images/optimized/foo-900.jpg 900w, images/optimized/foo-1200.jpg 1200w"
+        sizes="(max-width: 768px) 100vw, 50vw"
+        width="1200" height="800" loading="lazy" decoding="async"
+        alt="Descriptive text">
+    </picture>
+
+6.3 Contact facts - CANONICAL DATA SHEET (must be confirmed by owner, Sec 8)
+  Use one file/data module, shown in every page/header/footer/JSON-LD:
+  - School name: Angel Dale Pre-Primary School
+  - Address: BF-25, Vivekananda Sarani, Hanapara, Kestopur, Kolkata,
+             West Bengal 700102  (appears correct on index/contact/insights)
+  - Phones: +91 79807 37442 ; +91 98307 93304  (confirm second number digits:
+            98307 93304 vs displayed 98307 93304; keep both if valid)
+  - Email: CONFIRM: hello@angeldalepreschool.com or angeldaleschool@gmail.com
+           (currently mismatched everywhere; pick one display + matching mailto)
+  - WhatsApp: CONFIRM one number (917980737442 currently on float links,
+             919876543210 placeholder everywhere else).
+  - Hours: CONFIRM one schedule (candidates: Mon-Sat 9:30 AM-2:30 PM;
+           School 10:00 AM-2:00 PM; Mon-Sat 8:30 AM-1:30 PM). Apply to all.
+  - Programs + ages: CONFIRM final list for 2026-27:
+      Playgroup / Lower Nursery / Upper Nursery / KG / Class 1 / Class 2
+      (and whether Class 3-5 exist). Update nav previews, insights, footer,
+      contact form select options, FAQ, meta descriptions.
+  - Since year: 2017 (verify; "8 yrs" stat needs update or removal).
+  - Social URLs: CONFIRM Facebook/Instagram/YouTube or remove icons.
+  - Google Maps place URL / coordinates for exact address (replace fake
+    Coimbatore map embed and directions URL).
+  - Admissions year: 2026-27 (already used in hero/CTA) - keep consistent;
+    copyright year 2026 (or JS dynamic year).
+  - Founder/principal/logo official name? Optional schema fields.
+
+6.4 Program/content anomalies to resolve with owner
+  - "Pre-Primary School" but Class 1/2 (NEP-based) listed on insights; footer
+    lists Class 3-5. Decide scope.
+  - Activities page: second "Storytelling" block is actually "Abacus" (needs
+    unique content/media + id); "Outdoor Play" block heading is "Yoga &
+    Exercise" with outdoor-play image/highlights - reconcile heading/id/image
+    (either rename section to "Outdoor Play & Yoga" or update).
+  - Index preview shows only 3 programs (Playgroup, Lower Nursery, Upper
+    Nursery) while insights has 6; sync or intentionally preview subset with
+    clear "View all programs" link.
+  - Contact FAQ says KG 4-5 years vs insights KG 5+; align.
+
+================================================================================
+7. IMPLEMENTATION PLAN (PHASE BY PHASE)
+================================================================================
+Work on branch fix/performance-responsive-overhaul (already created). Suggested
+commit sequence one per task/phase. Each phase gate must pass before next.
+
+PHASE 0 - SAFETY NET & OWNER INPUT (0.5 day)
+  [ ] Confirm Section 8 decisions with owner; record answers in README or
+      docs/decisions.md.
+  [ ] Confirm hosting + production branch (GitHub repo Settings > Pages).
+  [ ] Take baseline Lighthouse mobile/desktop reports for 5 active pages
+      (optional but useful for before/after numbers).
+  [ ] Add .gitignore (node_modules/, originals/, *.ARW, *.MOV, .DS_Store etc.).
+  Gate: canonical facts + stack choice documented.
+
+PHASE 1 - STRUCTURAL / BROKEN-LINK QUICK WINS (0.5 day)
+  [ ] Fix unclosed divs: index.html (close .courses-grid + .container before
+      line 297 block; ensure CTA outside grid), gallery.html (close masonry +
+      container after last item). Validate HTML.
+  [ ] Make all IDs unique (HTML-01) and update anchors/footers (HTML-02).
+  [ ] Fix activities duplicate Storytelling/Abacus section (HTML-03) with
+      temporary/real asset per owner.
+  [ ] Decide training.html keep/remove (HTML-04); apply.
+  [ ] Fix contact tel: href (HTML-06), hours/email/address/phone/WhatsApp/
+      map/social/year across all pages using canonical sheet (HTML-05/07/10).
+  [ ] Remove Phosphor script tags (PERF-09) and hero inline onerror (HTML-12).
+  Gate: html-validate passes (or only harmless warnings), duplicate-id scanner
+        reports zero, link checker reports zero broken anchors/links, grep
+        confirms no placeholder contact data remains.
+
+PHASE 2 - IMAGE PIPELINE & RESPONSIVE IMAGES (1 day)
+  Option A note: if migrating to Astro, do this with Astro <Picture> or keep
+  pre-generated optimized files in src/assets or public; Option B: generate
+  into images/optimized/ and update HTML manually/script.
+  [ ] Add package.json + install sharp as devDependency.
+  [ ] Write scripts/optimize-images.mjs mapping source -> outputs. It should:
+      - read originals from originals/ (gitignored) or images/ as currently;
+      - emit AVIF/WebP/JPEG at widths: gallery 400/600/800 (+1200/1600 for
+        lightbox), about/activity/training 600/900/1200, hero desktop
+        600/900/1200/1600, hero mobile 480/720/900;
+      - verify actual format sniffing (the 5 .png are JPEGs - handle or
+        rename source first), preserve aspect ratio, strip EXIF/metadata;
+      - write an images-manifest.json or print mapping table.
+  [ ] Move unused/raw masters out of repo (PERF-10), rename used originals to
+      slug names if convenient, delete old unoptimized referenced files after
+      replacing (keep copies in originals/ ignored).
+  [ ] Update every <img>/<picture> to pattern in 6.2, including index hero,
+      about HERO, gallery preview, gallery page (thumbs + data-full),
+      activities (4 + abacus), training (if kept). Add width/height.
+  [ ] Set loading=lazy + decoding=async everywhere below fold; remove lazy
+      from hero if present (hero had none - keep eager) and add
+      fetchpriority="high". Preload hero image in <head> if picture sources
+      are known (optional, ensure matching imagesrcset).
+  [ ] Self-host fonts (PERF-08): download/subset woff2 for used weights, add
+      @font-face with font-display:swap, preload key font(s), remove Google
+      @import; remove unused families/weights; remove preconnect not needed.
+  [ ] Optimize 5 mislabeled PNGs to true WebP/AVIF/JPEG proper extensions.
+  [ ] Create optimized OG/social image (1200x630) and favicon/app icons.
+  Gate: no page references original huge images; every img has srcset/width/
+        height; hero <=180KB; gallery total <=2MB; visual check with cache
+        cleared; html-validate still passes.
+
+PHASE 3 - CSS RESPONSIVE OVERHAUL (1-1.5 days)
+  [ ] Refactor stylesheet (or component styles in Astro): keep tokens, but
+      move all inline styles from HTML to classes; delete dead CSS (UX-01);
+      move gallery inline styles to stylesheet.
+  [ ] Fix tokens/contrast (A11Y-01), focus-visible (A11Y-02), reduced motion
+      (PERF-13/A11Y-06), skip link styling (A11Y-03).
+  [ ] Rebuild responsive layout:
+      - container fluid padding; remove fixed image heights in favor of
+        aspect-ratio; image display specs.
+      - hero: desktop 2-col, tablet/mobile stack; mobile image visible &
+        readable (no translucent overlap); min-height auto/svh; stats wrap
+        nicely; buttons wrap/full width.
+      - grids: courses/insights 3->2->1 (or auto-fit), activities/trust
+        4->2->1, gallery CSS grid 3->2->1 with aspect-ratio boxes and
+        consistent gaps, footer 4->2->1; use minmax(0,1fr); clamp paddings;
+        card padding reduce on small.
+      - buttons remove nowrap / allow wrap; long labels fit 320px.
+      - mobile nav drawer fix (RESP-05) with visibility/pointer-events,
+        proper top/height, backdrop, focus states; no body scroll lock leak.
+      - lightbox controls inside viewport; caption area; mobile usable.
+      - floating WhatsApp safe-area/size; doesn't cover CTAs.
+      - forms 16px inputs mobile; selects/buttons comfortable.
+      - table overflow/schedule mobile handling.
+      - remove body overflow-x:hidden after ensuring no overflow (RESP-08).
+      - add scroll-margin-top for anchored sections.
+  [ ] Ensure animations use transform/opacity; avoid heavy backdrop-filter
+      fallback issues; test performance.
+  Gate: viewport matrix (Section 9.2) passes with zero horizontal scroll and
+        readable layouts; contrast/focus/reduced-motion checks pass.
+
+PHASE 4 - JAVASCRIPT REWRITE & REAL FORM (1 day)
+  [ ] Fix double initialization (JS-01): single init path; add `defer` if
+      needed; wrap in init()/DOMContentLoaded once; verify each listener
+      attached once.
+  [ ] Mobile menu rewrite (JS-04/RESP-05): clean click handler, aria-expanded/
+      controls, Escape, outside click, resize close, scroll lock class shared
+      safely with lightbox, focus returns.
+  [ ] Reveal animations (JS-05): content visible without JS; init in
+      DOMContentLoaded; respect reduced motion; observer once.
+  [ ] Lightbox rewrite (JS-03): data-full variants + fallback, captions/alts,
+      focus trap/restore, keyboard nav, loading/error UI, filtered items
+      handling, scroll lock safe; empty src removed.
+  [ ] Contact form real submission (JS-02/HTML-08):
+      - pick provider (e.g. Web3Forms access key / Formspree endpoint);
+        create account/config with owner; store public key in HTML data-
+        attribute or config; document in README (never commit private secret;
+        Web3Forms access key is domain-restrictable public key).
+      - fetch POST JSON/form-data with Accept: application/json; on 2xx show
+        success (role=status), reset; on failure show accessible error with
+        phone/WhatsApp fallback; timeout/abort handling.
+      - client validation improvements + server response error display;
+        honeypot field (hidden) + optional time-trap; do not rely on client
+        validation alone.
+      - update submit button accessible busy state, restore label/icon.
+      - privacy consent line/link.
+  [ ] Counters (JS-08), smooth scroll/anchor offset (JS-06), active nav
+      simplification (JS-07), gallery filter a11y (JS-09), null guards (JS-10).
+  [ ] Remove any inline event handlers and dead JS; ensure no console errors.
+  Gate: manual test checklist: menu keyboard/touch/resize; form real email
+        received + failure path; lightbox keyboard + mobile; JS-disabled page
+        readable; reduced-motion respected; console clean.
+
+PHASE 5 - ACCESSIBILITY & SEO FINISH (0.5-1 day)
+  [ ] Run axe-core on every page; fix all serious/critical + color contrast;
+      landmarks, headings, labels, alt/aria-hidden, link names, tap targets.
+  [ ] Add <main>, skip link markup on every page/template (if not Phase 3).
+  [ ] Add canonical, OG/Twitter tags, favicon set, theme-color (SEO-01..03).
+  [ ] Create robots.txt, sitemap.xml, branded 404.html, privacy page
+      (SEO-04, INFRA-06); update footer links (Privacy/Terms/Sitemap) and
+      remove any remaining dead links.
+  [ ] JSON-LD LocalBusiness/Preschool on home (and/or contact) (SEO-05).
+  [ ] Verify heading outline (single h1/page, no skipped levels) fixed.
+  Gate: axe clean (or documented zero serious/critical); Rich Results test
+        valid; every page has canonical/OG/icons; 404/sitemap/robots live.
+
+PHASE 6 - INFRA, DOCS, CLEANUP, CI (0.5 day)
+  [ ] Finalize package.json scripts (`dev`, `build` if Astro, `optimize`,
+      `validate`, `check:links`, maybe `lighthouse`). Ensure node version
+      documented (Node >=18/20).
+  [ ] Remove unused images/legacy files from repo; ensure .gitignore covers
+      originals/raw; record master-storage location in README.
+  [ ] Decide/purge git history only with owner sign-off (INFRA-03).
+  [ ] Update server.js if kept (cache headers for dev; optional gzip) OR
+      update README/VS Code to new dev server; make `npm run dev` intuitive.
+  [ ] Rewrite README.md + README-RUN.md: overview, structure, commands,
+      content facts source (site data), image pipeline workflow, form
+      provider setup, hosting/deploy flow + branch, performance budgets,
+      how to verify (checklist/commands). README.md currently 2 lines.
+  [ ] Add security headers config for chosen host + CSP after inline cleanup
+      (INFRA-06); add privacy policy content reflecting actual form provider.
+  [ ] Optional CI: GitHub Action running validate/link-check (and Lighthouse
+      CI budgets if acceptable); no unnecessary complexity.
+  [ ] Check remote branches (main/master) and clean documentation; merge via
+      PR after approval (owner action).
+  Gate: docs complete; fresh clone instructions reproduce build; no dead
+        assets; deployment verified on preview URL/domain.
+
+PHASE 7 - FINAL VERIFICATION & HANDOVER (0.5 day)
+  [ ] Run full Section 9 verification matrix; record Lighthouse results and
+      network payloads before/after in README or PR description.
+  [ ] Test on real mobile device if possible (iOS Safari + Android Chrome):
+      loading speed on 4G, nav, filter, lightbox, form, WhatsApp links,
+      maps, no overflow, tap targets.
+  [ ] Confirm real contact submission received; thank-you state works;
+      check spam/honeypot.
+  [ ] Verify all owner-confirmed data appears identically everywhere.
+  [ ] Prepare PR summary (defects fixed, before/after bytes, screenshots,
+      remaining owner TODOs such as Abacus image/social URLs).
+
+================================================================================
+8. OWNER DECISIONS / BLOCKERS (ASK BEFORE CODING CONTENT/FORM/HOST)
+================================================================================
+These cannot be guessed safely; flag as blockers for affected tasks (not for
+structural/perf work, which can proceed with clearly TODO-marked placeholders
+in a single data file only until answers arrive):
+  1. Canonical phone numbers (both), WhatsApp number, email address.
+  2. Canonical school/office hours.
+  3. Canonical Google Maps location link/embed and exact directions URL.
+  4. Final program list + age ranges for 2026-27 (Playgroup, Lower/Upper
+     Nursery, KG, Class 1, Class 2, any Class 3-5?). Does the site remain
+     "Pre-Primary" or expand primary classes?
+  5. Keep or remove training.html (and if keep, final training copy/contact).
+  6. Real social media URLs (Facebook/Instagram/YouTube) or remove icons.
+  7. Real Privacy Policy / Terms? (Privacy page is strongly recommended if
+     form collects parent/child data; include provider name/purpose/contact.)
+  8. Photo truth: which event/category each gallery photo belongs to and
+     accurate captions; obtain Abacus image; confirm images can be compressed
+     and originals stored outside repo.
+  9. Form delivery destination email + preferred provider (Web3Forms /
+     Formspree / host-native function / Netlify Forms) and spam preference.
+ 10. Hosting: stay on GitHub Pages, or move to Cloudflare Pages / Netlify /
+     Vercel? Affects headers, form, redirects, deploy workflow, and repo
+     folder layout.
+ 11. Brand color tolerance for WCAG AA contrast (slightly deeper rose).
+ 12. Confirm "since 2017", "8 yrs", "200+ kids", "10+ teachers", 5.0 rating
+     remain accurate; update or remove. Confirm copyright year policy.
+
+================================================================================
+9. VERIFICATION & ACCEPTANCE CHECKLIST
+================================================================================
+9.1 Commands (after tooling exists)
+  npm install
+  npm run optimize:images        (or npm run build for Astro image handling)
+  npm run dev                    (documents actual command; e.g. node server.js
+                                  or astro dev)
+  # Validation examples (install as devDeps or use npx):
+  npx html-validate "*.html" (or on dist/**/*.html)
+  npx @axe-core/cli http://localhost:8080/index.html  (and each page)
+  npx lighthouse http://localhost:8080/index.html --view            (desktop)
+  npx lighthouse http://localhost:8080/index.html --preset=desktop --view
+  npx lychee --offline --include-fragments .   (or project's link checker)
+  # Custom checks (write small node script if not using tools):
+  # - duplicate ids per page
+  # - img tags missing width/height/alt/srcset
+  # - referenced local files missing (404 audit)
+  # - href="#" count (should be 0 except approved)
+  # - grep for placeholder data: 9876543210, Rainbow Street, Blossom Nagar,
+  #   Coimbatore, 2025 copyright etc.
+
+9.2 Manual viewport matrix (Chrome DevTools device toolbar + real device)
+  Widths: 320, 360, 375, 390, 414, 480, 600, 768, 820, 900, 1024, 1280, 1440, 1920.
+  On each active page verify:
+  [ ] No horizontal scroll (with body overflow-x NOT hidden; check
+      document.documentElement.scrollWidth <= window.innerWidth).
+  [ ] No overlapping text/images/cards; hero readable at 320-430px.
+  [ ] Nav: hamburger 48px, drawer opens under header, scroll lock works,
+      closes on link/Escape/outside/resize; desktop menu visible >768.
+  [ ] Hero/program/gallery/trust/activity/footer grids adapt cleanly.
+  [ ] Images not stretched/blurred/cropped faces; aspect ratios stable.
+  [ ] Buttons not clipped/wrapped awkwardly; tap targets comfortable.
+  [ ] Table readable; form fields >=16px input font on mobile (no iOS zoom).
+  [ ] WhatsApp float doesn't block controls; lightbox controls inside
+      viewport at 320px and 768px.
+  [ ] Landscape phone (667x375) hero usable (no clipped CTA under fold issues).
+
+9.3 Performance acceptance
+  [ ] Lighthouse Mobile Performance >= 90 each page (ideally 95+ Home),
+      Accessibility >= 95, Best Practices >= 95, SEO >= 95.
+  [ ] LCP <= 2.5s simulated mobile; CLS <= 0.1; TBT low.
+  [ ] Network: Home initial total transfer <= 700 KB on mobile emulation;
+      no image > 300 KB; hero LCP <= 180 KB; gallery total without lightbox
+      <= 2.0 MB; font payload <= 120 KB.
+  [ ] No requests to fonts.googleapis.com, fonts.gstatic.com, unpkg.com.
+  [ ] Above-the-fold content visible before JS finishes (no blank hero).
+  [ ] Test with cache disabled + Fast 4G/ Slow 4G: images load progressively;
+      below-fold lazy images not requested until near viewport.
+  [ ] Lightbox loads optimized large variant, not original/thumbnail.
+
+9.4 Functional acceptance
+  [ ] Contact form: real submission delivered to owner's inbox/dashboard;
+      validation errors accessible; network/offline error message shows no
+      false success; success only after 2xx; honeypot works; privacy notice.
+  [ ] All tel:, mailto:, wa.me links use canonical data; test on mobile.
+  [ ] Map iframe renders real school location; directions link correct.
+  [ ] Gallery filters work with mouse/keyboard/touch; captions/alt unique.
+  [ ] Lightbox: open/next/prev/close, keyboard (Esc/arrows), focus trap/restore,
+      works after filtering, loads fast, captions correct.
+  [ ] Nav active state correct each page; program anchors scroll correctly
+      with header offset; footer links all valid.
+  [ ] Training page either fully linked/fixed or removed.
+  [ ] No console errors/warnings on any page; no failed network requests
+      (404s) in DevTools.
+
+9.5 Accessibility acceptance
+  [ ] axe-core zero serious/critical on every page; contrast AA pass.
+  [ ] Keyboard-only full walkthrough: skip link -> nav -> main -> CTA ->
+      footer; visible focus everywhere; mobile menu keyboard usable; lightbox
+      keyboard usable; form errors announced (VoiceOver/NVDA or aria checks).
+  [ ] Screen reader landmarks: header/nav/main/footer; single h1; no skipped
+      heading levels; images alt meaningful or decorative hidden; icons/emojis
+      not noisy.
+  [ ] prefers-reduced-motion: no looping animations/smooth scroll.
+  [ ] Zoom 200%: content readable, no clipping/horizontal scroll.
+  [ ] JS disabled: all content visible/readable (nav hrefs work, form shows
+      fallback guidance/no fake success, no invisible sections).
+
+9.6 SEO acceptance
+  [ ] Every indexable page: unique title, meta description, canonical,
+      OG/Twitter tags + image, favicon.
+  [ ] robots.txt + sitemap.xml valid and reachable; branded 404 live.
+  [ ] JSON-LD valid in Rich Results test with confirmed address/hours/phones.
+  [ ] No placeholder/duplicate pages indexed (training removed or complete).
+
+9.7 Definition of Done
+  - All P0 and P1 defects in Section 3 closed and verified.
+  - P2 defects closed or explicitly documented with owner-approved deferral
+    in README/PR (should be nearly all due to small site scope).
+  - P3 addressed where cheap; remaining listed in PR notes.
+  - Fresh clone: install, optimize/build, dev, validate all pass as documented.
+  - Deployed preview/domain verified; all old URLs live; CNAME intact.
+  - README/README-RUN updated and accurate; owner confirms content facts.
+
+================================================================================
+10. RISKS, CAUTIONS, AND NON-GOALS
+================================================================================
+- Content/contact truth requires owner input (Section 8). Do not invent
+  phone/email/hours/map or program details.
+- Git history rewrite (filter-repo) is irreversible/force-push: only with
+  explicit owner consent; deploy branch history rewrite may disrupt forks and
+  open PRs. Removing files in a new commit is sufficient for page performance;
+  history cleanup is optional hygiene.
+- Stack migration (Astro) changes build/deploy; if owner cannot change GitHub
+  Pages settings, prefer Option B or deploy via GitHub Actions on same repo
+  with confirmation. Ensure URL parity for .html pages to avoid SEO breakage.
+- Form provider keys: public client keys (Web3Forms/Formspree) are visible in
+  HTML by design; use domain restriction if available + honeypot; never commit
+  private API secrets. If spam is a risk, prefer host serverless function.
+- Don't add heavy JS framework or new external CDNs; the site's charm is a
+  light static brochure. Third-party embeds (Google Map iframe) load only on
+  contact page (already lazy) and should be verified for privacy/consent if
+  needed.
+- Preserve accessibility while changing colors: test actual contrast ratios;
+  do not rely on visual guess.
+- Image crop: converting 3:2 photos to fixed 4:3 grid may crop heads; inspect
+  each photo or set object-position; ask owner for preferred crops. Original
+  aspect ratio 3:2 works in grid with aspect-ratio:3/2 to avoid cropping.
+- Keep WhatsApp/tel links working from any page path (absolute URLs).
+- Do not remove analytics (none present) or introduce tracking without consent.
+
+================================================================================
+11. PROGRESS TRACKER (tick while implementing)
+================================================================================
+Phase 0: [ ] owner decisions [ ] hosting/branch confirmed [ ] baseline
+Phase 1: [ ] unclosed divs [ ] unique IDs [ ] broken anchors [ ] abacus fix
+         [ ] training decision [ ] canonical contact data [ ] map link
+         [ ] remove Phosphor [ ] remove inline onerror
+Phase 2: [ ] package.json+sharp [ ] generate derivatives [ ] rename slugs
+         [ ] update all img markup [ ] lazy/dimensions/srcset [ ] self-host
+         fonts [ ] fix 5 fake PNGs [ ] OG/favicon assets [ ] remove unused
+         raw files
+Phase 3: [ ] CSS refactor/dead code [ ] contrast tokens [ ] focus-visible
+         [ ] reduced motion [ ] hero mobile redesign [ ] grids/breakpoints
+         [ ] buttons wrap [ ] mobile nav CSS [ ] lightbox CSS [ ] form sizing
+         [ ] remove overflow-x hidden [ ] scroll-margin
+Phase 4: [ ] single init [ ] menu JS [ ] reveal fallback [ ] lightbox JS
+         [ ] real form endpoint + states [ ] counters [ ] smooth scroll
+         [ ] filter a11y [ ] null guards
+Phase 5: [ ] axe zero serious [ ] skip link/main/headings [ ] canonical/OG
+         [ ] icons/manifest [ ] robots/sitemap/404/privacy [ ] JSON-LD
+Phase 6: [ ] scripts/docs [ ] server/dev cleanup [ ] headers/CSP [ ] cleanup
+         [ ] CI optional [ ] deploy preview
+Phase 7: [ ] full verification matrix [ ] real device [ ] PR/handover
+
+================================================================================
+APPENDIX A - COMPLETE IMAGE INVENTORY (audited commit)
+================================================================================
+Referenced images (path | size KB | dimensions | used at):
+  images/A1.JPG                         15,392 | 6000x4000   | gallery 162
+  images/A2.JPG                         14,976 | 6000x4000   | index 349, gallery 170
+  images/A3.JPG                         14,336 | 6000x4000   | gallery 178
+  images/A5.JPG                         16,640 | 6000x4000   | gallery 186
+  images/A6.JPG                         16,032 | 6000x4000   | index 379, gallery 194
+  images/art-craft.png                     825 | 1024x1024*  | activities 91
+  images/classroom.png                     953 | 1024x1024*  | training 58
+  images/Copy of DSC_3420.JPG           10,928 | 5568x3712   | index 355, gallery 282
+  images/Copy of DSC_3426.JPG            7,809 | 5568x3712   | gallery 290
+  images/Copy of DSC_3432.JPG            8,057 | 5568x3712   | gallery 298
+  images/Copy of DSC_3440.JPG           11,052 | 5568x3712   | gallery 306
+  images/Copy of DSC_3453.JPG            8,155 | 5568x3712   | gallery 314
+  images/dance-music.png                   953 | 1024x1024*  | activities 196
+  images/DSC_5390.JPG                   11,583 | 5568x3712   | index 361, gallery 242
+  images/DSC_5404.JPG                   11,048 | 5568x3712   | gallery 250
+  images/DSC_5450.JPG                    9,107 | 5568x3712   | gallery 266
+  images/DSC_5457.JPG                   11,746 | 5568x3712   | gallery 258
+  images/DSC_5459.JPG                    8,873 | 5568x3712   | gallery 274
+  images/DSC_9086.JPG                   10,673 | 5568x3712   | gallery 202
+  images/DSC_9092.JPG                   12,674 | 5568x3712   | gallery 210
+  images/DSC_9117.JPG                    9,579 | 5568x3712   | gallery 218
+  images/DSC_9126.JPG                   10,694 | 5568x3712   | gallery 226
+  images/DSC_9143.JPG                    9,479 | 5568x3712   | gallery 234
+  images/HERO.JPG                       14,944 | 6000x4000   | index 125, index 373
+  images/hero-desktop.jpg                  283 | 1400x1000   | index 98 (source)
+  images/hero-mobile.jpg                   157 | 800x1000    | index 97 (source)
+  images/outdoor-play.png                  936 | 1024x1024*  | activities 231
+  images/storytelling.png                  868 | 1024x1024*  | activities 126, 161 (reused bug)
+  images/WhatsApp Image 2026-08-21 at 11.53.14.jpeg 163 | 1599x899 | index 367
+  (* = file is actually JPEG content with .png extension)
+
+Unreferenced images (path | size KB | note):
+  images/A4.ARW                         48,334 | RAW photo, remove/archive
+  images/DSC_5398.MOV                   10,804 | video (MP4/HEVC ftyp), remove
+  images/DSC_5485.JPG                   11,433 | large photo, remove/archive
+  images/2.png                           1,056 | unused graphic
+  images/hero.png                        1,040 | actually JPEG, unused
+  images/rudrixstudio/1.png              1,029 | unused
+  images/rudrixstudio/COVER.jpg            993 | unused
+  images/WhatsApp Image 2026-08-21 at 11.53.16(1).jpeg   149 | unused
+  images/WhatsApp Image 2026-08-21 at 11.53.16.jpeg       137 | unused
+  images/ChatGPT_Image_Aug_25__2026__12_03_01_PM-removebg-preview.png 186 | unused
+Totals: 39 files, 316.5 MB; referenced unique 29 files; ~75 MB unused/raw.
+
+================================================================================
+APPENDIX B - CURRENT FILE RESPONSIBILITIES / LINE ANCHORS
+================================================================================
+index.html (561 lines)
+  12   unused Phosphor script
+  18-46 nav (menubar roles; commented Training link line 36)
+  49-118 hero (picture 96-100 with onerror; float cards)
+  121-177 about (HERO.JPG eager, 125; reveal classes)
+  180-300 programs preview (BROKEN unclosed divs 181/188; dup ids 226/262;
+           dup buttons 257/293; missing KG card; "Discover All Classes" 297-299)
+  303-337 activities preview
+  340-389 gallery preview (6 images, lazy)
+  392-424 trust
+  427-448 CTA (wa.me placeholder 437)
+  451-536 footer (duplicate phone links/email mismatch 508-517; broken anchors
+          491-499; ©2025 528; Privacy/Terms/Sitemap # 530-532)
+  539-546 floating WhatsApp (wa.me real number 539)
+  549-556 lightbox (img src="" 553)
+gallery.html (443 lines)
+  9    unused Phosphor script
+  10-102 inline <style> for filters/masonry
+  133-144 page hero
+  147-320 gallery section (unclosed divs 148/159; filter buttons 151-157;
+           20 images 161-319 with IDs/category mismatches; lazy on 20/21;
+           image dimensions absent)
+  323-340 virtual tour card (wa.me placeholder 336)
+  343-355 CTA (wa.me placeholder 351)
+  358-420 footer (fake Coimbatore 400/404/408; ©2025 413)
+  423-429 floating WhatsApp (placeholder number)
+  432-439 lightbox
+activities.html (402 lines)
+  9    unused Phosphor script
+  40-51 page hero
+  54-84 philosophy trust grid
+  87-119 Art & Craft (img 91; no lazy)
+  122-154 Storytelling (section id storytelling)
+  157-189 copy-pasted Storytelling -> title Abacus, reused img storytelling.png
+          161, duplicate id storytelling; no lazy
+  192-224 Dance & Music (img 196 no lazy)
+  227-259 "Outdoor Play" heading says Yoga & Exercise, img outdoor-play.png
+          231 no lazy
+  262-308 weekly schedule table
+  311-323 CTA (placeholder wa)
+  326-389 footer (placeholder phone/address; duplicate id? no; ©2025)
+  392-398 floating WhatsApp
+insights.html (449 lines)
+  9    unused Phosphor script
+  40-51 page hero
+  54-311 intro + stats + programs grid:
+           dup ids: nursery 127/164; kg 201/237/275;
+           dup buttons: btn-nursery-enroll 158/195, btn-kg-enroll 232/270/306;
+           6 cards: Playgroup, Lower Nursery, Upper Nursery, KG, Class 1,
+           Class 2; KG age says 5+ (204)
+  315-345 approach (activities-grid)
+  348-362 CTA (placeholder wa 356)
+  365-436 footer (broken anchors 398-406; placeholder phone 420; ©2025 429)
+  439-445 floating WhatsApp
+contact.html (457 lines)
+  9    unused Phosphor script
+  40-51 page hero
+  54-103 quick contact cards (dup id btn-call-us 62/65; hours 61; placeholder
+           wa 75; address 86)
+  106-283 contact layout:
+           info card 110-174 (address 119, phones 126-127 with wrong tel href
+           127, email hello@ 134, hours conflicts 141/148, wa placeholder 157,
+           social links 167-172)
+           form card 177-280 (form no action 181; selects 226-243; message
+           261-268; submit 272; success box 276; no real submission)
+  286-314 map section (fake Coimbatore embed 296, map link 309)
+  317-357 FAQ (ages info 329)
+  360-375 CTA (tel placeholder 367, wa placeholder 368)
+  378-444 footer (fake Coimbatore address 421/424? footer hours 432; ©2025 437)
+  447-453 floating WhatsApp (placeholder 447)
+training.html (391 lines) - ORPHANED
+  29 nav includes self only here
+  54-83 intro + classroom.png (58, no lazy/dims)
+  86-204 training topics
+  207-239 stats
+  242-284 testimonials
+  287-297 hiring card
+  300-312 CTA (placeholder wa)
+  315-378 footer (fake Coimbatore 358/362, placeholder links 348-351)
+  381-387 floating WhatsApp
+css/style.css (2056 lines)
+  7 @import Google Fonts (render-blocking)
+  10-46 tokens (contrast-ish colors)
+  55-66 html/body; overflow-x hidden 65
+  148-219 buttons (nowrap 161; contrast gradients)
+  271-413 navbar/hamburger (invalid transition 392)
+  418-642 hero (100vh 419; fixed img height 596)
+  644-730 about
+  732-813 legacy .course-card* (dead - 0 HTML matches)
+  815-858 activities
+  860-918 gallery preview
+  920-952 trust
+  954-1049 CTA
+  1051-1087 page hero
+  1089-1188 insights cards (active)
+  1190-1257 activities page blocks
+  1259-1299 gallery-full legacy (dead)
+  1301-1374 lightbox
+  1376-1459 training
+  1461-1635 contact/form
+  1660-1789 footer
+  1791-1839 whatsapp float
+  1841-1892 reveal animation base
+  1894-1912 utilities
+  1914-1932 tablet <=1024
+  1934-2042 mobile <=768
+  2044-2056 small mobile <=480
+js/script.js (347 lines)
+  8-18 navbar scroll
+  20-68 hamburger/menu (touchstart hack)
+  70-79 active nav JS
+  81-94 smooth scroll fixed offset
+  96-117 reveal observer (init called at 117)
+  119-181 lightbox (init called 181; collects thumbnail src 133-140)
+  183-255 contact form fake submit (submit 228-252; init 255)
+  257-289 counters (init 289)
+  291-317 gallery filter (init 317)
+  339-347 DOMContentLoaded re-calls everything (duplicate init bug)
+server.js (122 lines)
+  46-65 sendFile (no-cache 61, full readFile 49)
+  67-105 request handler
+  107-121 listen/error handling
+README-RUN.md (40 lines) - outdated instructions/dependency notes
+.vscode/tasks.json + launch.json - local server on 8080
+CNAME - angeldaleschool.com
+
+================================================================================
+APPENDIX C - USEFUL REFERENCE SNIPPETS / STARTING POINTS
+================================================================================
+C.1 Sharp image generation script sketch (adapt paths/widths to mapping):
+  // scripts/optimize-images.mjs
+  import sharp from 'sharp';
+  import { mkdir } from 'node:fs/promises';
+  const jobs = [
+    { src: 'images/A1.JPG', slug: 'gallery-annual-day-01',
+      widths: [400, 600, 800, 1200, 1600], formats: ['avif','webp','jpeg'] },
+    // ... mapping for every used image per section 4.2; lightbox needs 1200/1600
+  ];
+  await mkdir('images/optimized', { recursive: true });
+  for (const { src, slug, widths, formats } of jobs) {
+    for (const w of widths) {
+      for (const fmt of formats) {
+        const opts = fmt === 'avif' ? { quality: 52 }
+                   : fmt === 'webp' ? { quality: 78 }
+                   : { quality: 80, mozjpeg: true };
+        const ext = fmt === 'jpeg' ? 'jpg' : fmt;
+        await sharp(src).rotate().resize({ width: w, withoutEnlargement: true })
+          .toFormat(fmt, opts).toFile(`images/optimized/${slug}-${w}.${ext}`);
+      }
+    }
+  }
+  Note: use fresh sharp instance per output; strip metadata with .withMetadata(false)
+  (default strips). For images with alpha, check before converting to JPEG; the
+  five mislabeled .png files are JPEG, likely no alpha.
+  Consider also writing a JSON manifest (src->slug->widths->dims) to generate
+  HTML srcset or verify coverage.
+
+C.2 Accessible lightbox behavior checklist (implementation):
+  - state: items[], index, trigger element; open(index, trigger)
+  - render <img> src to data-full (large) with fallback; set alt/caption
+  - show spinner overlay until img.onload; onerror show message
+  - keydown: Escape close; ArrowRight/Left nav; Tab cycles within
+    [close, prev, next] (focus trap); return focus to trigger on close
+  - background click (target === backdrop) closes; prevent scroll with shared
+    body lock class; restore previous overflow.
+  - filter integration: pass only visible items or mark hidden; reset index.
+
+C.3 Contact form submission (provider-agnostic fetch example):
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ ...formData, honeypot: valueIfAny })
+  });
+  if (!res.ok) throw new Error(await res.text().catch(() => 'Request failed'));
+  // show status via role=status live region; reset form; leave success visible.
+  Configure endpoint per chosen provider (e.g. Web3Forms access_key hidden field,
+  Formspree action https://formspree.io/f/<id>). Add a hidden honeypot input
+  (CSS offscreen + tabindex=-1 autocomplete=off) and reject non-empty.
+  Do NOT claim success when res.ok is false; expose phone/WhatsApp fallback.
+
+C.4 CSS reduced-motion guard:
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+C.5 Reveal progressive enhancement:
+  In <head> early inline: <script>document.documentElement.classList.add('js')</script>
+  CSS: html.js .reveal { opacity: 0; transform: translateY(30px); }
+       html.js .reveal.visible { opacity:1; transform:none; }
+  (or ensure visible when JS fails). Keep <noscript> fallback as extra safety.
+  Respect reduced motion in CSS/JS.
+
+C.6 Useful shell checks (PowerShell-friendly alternatives):
+  git status; git branch --show-current
+  npx html-validate "*.html"   (after adding devDependency)
+  npx @axe-core/cli http://localhost:8080
+  npx lighthouse http://localhost:8080/index.html --view
+  Manual grep for defects after fixes:
+    rg "9876543210|Rainbow Street|Blossom Nagar|Coimbatore|href=\"#\"|@import url|unpkg" .
+================================================================================
+END OF GUIDE
+================================================================================
+
+
+Honest take after checking the live site, its HTML/CSS/JS, and all 5 pages: it looks warm and polished on the surface, but it is not launch-ready — it will silently lose real parent enquiries and is very heavy on mobile. Evidence and priorities below.
+What works
+- Clear 5-page structure, HTTPS, mobile viewport, decent semantic headings, alt text, aria-labels on icon buttons, lazy-loading on gallery images.
+- Google listing is strong (4.9★, 25 reviews, real praise for teachers) — the website just doesn't borrow any of that credibility.
+Critical (fix first)
+1. Contact form is fake. js/script.js literally says // Simulate form submission — it validates, shows "success", and sends nothing. Parents think they enquired; the school never gets it. Wire it to Formspree/Web3Forms/Google Form, or make it open WhatsApp with prefilled text.
+2. Placeholder phone number still live. +91 98765 43210 / wa.me/919876543210 appears in the footer and CTAs on Insights, Activities, Gallery, the contact page's bottom "Call Now" button, and the homepage CTA WhatsApp button. Real number is 79807 37442 (and 98307 93304 on Google). Only some top buttons and the floating WhatsApp button were updated.
+3. Email links are dead. Every mailto: points to hello@angeldalepreschool.com, and that domain doesn't exist in DNS (NXDOMAIN). The homepage even displays angeldaleschool@gmail.com while linking the dead domain.
+4. Image payload is brutal. Homepage ≈ 67 MB across 7 images; gallery ≈ 223 MB across 20. Camera JPGs are 11–16 MB each (HERO.JPG 15 MB, A6.JPG 16 MB). Filenames include spaces and Copy of DSC_3420.JPG / WhatsApp Image 2026-08-21.... Resize to ~1600px and convert to WebP (target 150–300 KB each) — this alone is the biggest mobile bounce cause.
+Trust / correctness bugs
+- Dead links: Facebook/Instagram/YouTube, Privacy Policy, Terms, Sitemap are all #.
+- Broken navigation: Footer "Programs" links #kg, #1–#5 don't exist on the homepage; ages contradict ("Upper Nursery" is 3–4 in footer vs 4–5 in card; KG is 5–6 in one place, 4–5 in another). It's unclear if you're a pre-primary (2–5) or a school up to Class 5 — brand, meta description, and footer disagree.
+- Duplicate IDs: id="nursery" twice, id="kg" ×3, id="btn-nursery-enroll" ×2, id="btn-call-us" ×2; both Nursery cards have identical "Enroll in Nursery 🌻" buttons.
+- Dubious claims: "24/7 Safe Campus" while hours are 9:30–2:30; "⭐ 5.0 Parent Rating" when Google shows 4.9; "8yrs" since 2017 (that's 9–10 in 2026); © 2025 and "Admissions Open 2026–27" are stale in Dec 2026. Pin code 700102 on site vs 700101 on Google.
+- SEO gaps (verified): no robots.txt, sitemap.xml, favicon (all 404), no canonical, no OG/Twitter tags, no JSON-LD School/LocalBusiness, no <main> landmark.
+Content & design honesty
+- Feels templated / AI-generic. Every heading and button carries an emoji (🌸🧸🌻🎉📸✅), and the Phosphor Icons library is loaded from unpkg but unused — emoji replaced real icons. It reads like a WhatsApp broadcast, not a school parents trust with toddlers.
+- Copy could be any preschool. "A Joyful Start", "Where Every Child Feels at Home" — add the specifics you already have: Kestopur location, teacher names from your reviews (Bithika mam, Smita mam, Gayatri mam), facilities, a real Google reviews block, labelled photos ("Playgroup art session", not reused HERO.JPG with two different alts), fees, timings, transport, admission steps, and an FAQ. Parents choose preschools on proximity + proof, and none of that is on the site.
+- No map/directions, no affiliation/recognition info, no fee info, no testimonials — big conversion gaps for a local school.
+Fix order
+1. Give the form a real backend. 2. Remove 98765 43210 / 919876543210 / angeldalepreschool.com everywhere. 3. Compress + rename images to WebP. 4. Fix dead links, duplicate IDs, and age/name contradictions. 5. Cut emoji spam, add real Google reviews, map, fees, and FAQ.
+Verdict: attractive skeleton, but as it stands it looks finished while quietly failing at its main job — capturing admission enquiries. The fixes are small and mostly cosmetic; the form, phone, and email issues are the difference between a pretty brochure and a working school website.
