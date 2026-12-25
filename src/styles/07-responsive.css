@@ -125,7 +125,6 @@
   .visit-map { aspect-ratio: 16 / 10; min-height: 340px; }
   .faq-layout { grid-template-columns: 1fr; gap: 28px; }
   .faq-intro { position: static; max-width: 560px; }
-  .faq-intro .section-title br { display: none; }
 
   .legal-layout { grid-template-columns: 1fr; gap: 24px; }
   .legal-toc { position: static; }

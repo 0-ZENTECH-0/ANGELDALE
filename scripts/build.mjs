@@ -95,18 +95,18 @@ function contactQuickActions() {
 }
 
 // ---------- brand marks ----------
-const LOGO_SVG = `<svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="19" fill="#173B2D"/><g fill="#FFF8EA"><ellipse cx="32" cy="19" rx="6.2" ry="9.8"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(45 32 32)"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(90 32 32)"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(135 32 32)"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(180 32 32)"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(225 32 32)"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(270 32 32)"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(315 32 32)"/></g><circle cx="32" cy="32" r="7.2" fill="#FFB629"/></svg>`;
+const LOGO_SVG = `<svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="19" fill="#E57399"/><g fill="#FFF8F6"><ellipse cx="32" cy="19" rx="6.2" ry="9.8"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(45 32 32)"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(90 32 32)"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(135 32 32)"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(180 32 32)"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(225 32 32)"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(270 32 32)"/><ellipse cx="32" cy="19" rx="6.2" ry="9.8" transform="rotate(315 32 32)"/></g><circle cx="32" cy="32" r="7.2" fill="#FFB629"/></svg>`;
 
 function seal() {
   return `<div class="hero-seal" role="img" aria-label="Admissions open for ${SITE.admissionsYear}">
   <svg class="hero-seal__ring" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
     <defs><path id="seal-path" d="M100,100 m-76,0 a76,76 0 1,1 152,0 a76,76 0 1,1 -152,0"/></defs>
-    <circle cx="100" cy="100" r="99" fill="#FFB629"/>
-    <circle cx="100" cy="100" r="89" fill="none" stroke="#14231C" stroke-opacity=".22" stroke-width="1.4" stroke-dasharray="1.5 6" stroke-linecap="round"/>
+    <circle cx="100" cy="100" r="99" fill="#FFD54F"/>
+    <circle cx="100" cy="100" r="89" fill="none" stroke="#5E1B37" stroke-opacity=".22" stroke-width="1.4" stroke-dasharray="1.5 6" stroke-linecap="round"/>
     <text class="hero-seal__text"><textPath href="#seal-path" startOffset="0">ADMISSIONS OPEN · ${SITE.admissionsYear} · ANGEL DALE · </textPath></text>
   </svg>
   <span class="hero-seal__core" aria-hidden="true">
-    <svg viewBox="0 0 64 64" class="hero-seal__flower"><g fill="#173B2D"><ellipse cx="32" cy="19" rx="5.6" ry="9"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(45 32 32)"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(90 32 32)"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(135 32 32)"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(180 32 32)"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(225 32 32)"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(270 32 32)"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(315 32 32)"/></g><circle cx="32" cy="32" r="6.6" fill="#E05B78"/></svg>
+    <svg viewBox="0 0 64 64" class="hero-seal__flower"><g fill="#C2185B"><ellipse cx="32" cy="19" rx="5.6" ry="9"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(45 32 32)"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(90 32 32)"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(135 32 32)"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(180 32 32)"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(225 32 32)"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(270 32 32)"/><ellipse cx="32" cy="19" rx="5.6" ry="9" transform="rotate(315 32 32)"/></g><circle cx="32" cy="32" r="6.6" fill="#F48FB1"/></svg>
     <span>Since ${SITE.since}</span>
   </span>
 </div>`;
@@ -459,8 +459,8 @@ function head({ title, description, canonical, preloadHero = false, schema = fal
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${url}">
-<meta name="theme-color" content="#F7F1E6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0E211A" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FFF8F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1E1018" media="(prefers-color-scheme: dark)">
 ${noindex ? '<meta name="robots" content="noindex">\n' : ''}<meta property="og:type" content="website">
 <meta property="og:site_name" content="${SITE.name}">
 <meta property="og:title" content="${esc(title)}">

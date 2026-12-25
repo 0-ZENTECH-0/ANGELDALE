@@ -4,15 +4,19 @@ DEFECT AUDIT AND COMPLETION GUIDE (HANDOFF FOR AN AI CODING AGENT)
 ================================================================================
 
 Repo            : D:\Projects\ANGELDALE  (GitHub: 0-ZENTECH-0/ANGELDALE)
-Audited commit  : 76f4292  ("home perfected") on branch `main`
+Audited commit  : 76f4292  ("home perfected", historical baseline) on branch `main`
 Audit date      : 2026-12-23
 Work branch     : fix/performance-responsive-overhaul
+Current HEAD    : a12733b plus final responsive/header/FAQ fixes (2026-12-25)
 Live domain     : angeldaleschool.com  (CNAME file present; static site)
-Status          : AUDIT + GUIDE ONLY. No site code was changed yet.
+Status          : BASELINE AUDIT + GUIDE. Implementation is complete on the work
+                  branch; see CURRENT STATUS at the end of this file and
+                  README.md for the current architecture and verified QA.
 This file       : WEBSITE-DEFECTS-AND-FIX-GUIDE.txt
 
-Line numbers in this document refer to the audited commit 76f4292.
-After edits, line numbers will shift - search by the quoted snippets/classes.
+Sections 1-11 document the original defects found at commit 76f4292 and remain
+as background/acceptance guidance. They do NOT describe the current site.
+Line numbers refer to the audited commit 76f4292.
 
 --------------------------------------------------------------------------------
 HOW TO USE THIS GUIDE (read first)
@@ -1923,9 +1927,50 @@ C.6 Useful shell checks (PowerShell-friendly alternatives):
   Manual grep for defects after fixes:
     rg "9876543210|Rainbow Street|Blossom Nagar|Coimbatore|href=\"#\"|@import url|unpkg" .
 ================================================================================
+CURRENT STATUS (2026-12-25)
+================================================================================
+- Implementation is complete on `fix/performance-responsive-overhaul`. The
+  original audit in Sections 1-11 is historical background, not current state.
+- Source is single-source generated:
+  * `src/site-data.mjs` holds canonical contacts, hours, programs and gallery.
+  * `src/pages/*.body.html` are the page fragments.
+  * `scripts/build.mjs` generates root HTML, css/style.css, sitemap.xml, robots.txt.
+  * `src/styles/01-foundation.css` through `07-responsive.css` are bundled into
+    css/style.css; 07-responsive.css owns all responsive overrides and print.
+  * `js/script.js` implements theme persistence, mobile menu (inert/focus trap),
+    program explorer, scrollspy, activities scrollytelling, gallery filter and
+    lightbox, validated mailto/WhatsApp enquiry handoff, and reduced motion.
+- Contact form: no backend and it never fakes success. It hands off by mailto to
+  angeldaleschool@gmail.com with hello@angeldalepreschool.com in cc, or WhatsApp
+  wa.me/917980737442. Status copy tells the visitor to press Send / Tap send.
+- Placeholder names, phones, emails and dead "#" links are removed. Privacy,
+  404, sitemap, robots, canonical/OG/JSON-LD meta, self-hosted fonts and an
+  inline icon sprite are in place.
+- Images: 218 optimized AVIF/WebP/JPEG files, 12.77 MB total, largest 197 KB.
+- Verified 2026-12-25 locally:
+  * npm run build, npm run check and node --check js/script.js pass.
+  * Headless Chrome smoke: all 21 page x viewport combos (390/768/1440) clean
+    with zero console errors, broken images or horizontal overflow.
+  * Interaction QA passes: theme/header, mobile menu, explorer, scrollspy,
+    activities scrollytelling, gallery/lightbox, contact form, reduced motion.
+  * Visual review completed in light and dark themes at 390/768/1440.
+- Recent visual QA fixes: scrolled header backdrop, sticky program rail joining
+  the header, sticky scrolly visual background plus inactive-step fade at
+  <=900px, responsive bento feature sizing, FAQ heading line break on mobile
+  and tablet.
+- Remaining owner decisions: replace the Abacus SVG with a photo; confirm
+  gallery events/captions and hero stats; optional social URLs; decide history
+  purge and branch merge; rerun Lighthouse after final content changes.
+  See README.md for the current architecture, commands and verified results.
+
+================================================================================
 END OF GUIDE
 ================================================================================
 
+
+================================================================================
+HISTORICAL APPENDIX - ORIGINAL LIVE-SITE ASSESSMENT (pre-overhaul, 2026-12-23)
+================================================================================
 
 Honest take after checking the live site, its HTML/CSS/JS, and all 5 pages: it looks warm and polished on the surface, but it is not launch-ready — it will silently lose real parent enquiries and is very heavy on mobile. Evidence and priorities below.
 What works

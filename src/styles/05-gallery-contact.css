@@ -30,7 +30,7 @@
   position: absolute; z-index: 4; right: 0; bottom: 3%;
   display: inline-flex; align-items: center; gap: .45rem;
   padding: .55rem .9rem; border-radius: 999px;
-  background: var(--sun); color: #14231C; box-shadow: var(--shadow-md);
+  background: var(--sun); color: #2D2D2D; box-shadow: var(--shadow-md);
   font-size: .74rem; font-weight: 800; rotate: -3deg;
 }
 .photo-fan__badge .icon { font-size: 1.05em; }
@@ -109,7 +109,7 @@
 .contact-card {
   position: sticky; top: calc(var(--header-h) + 22px); isolation: isolate; overflow: hidden;
   padding: clamp(24px, 3vw, 38px); border-radius: var(--r-lg); color: var(--cream);
-  background: linear-gradient(160deg, #173B2D 0%, #0F2B20 62%, #14231C 100%);
+  background: linear-gradient(160deg, #BA4169 0%, #9C2E54 62%, #6E1E3D 100%);
   box-shadow: var(--shadow-lg);
 }
 .contact-card .eyebrow { margin-bottom: .95rem; color: var(--on-pine-soft); }
@@ -120,46 +120,46 @@
 .contact-card__title em { color: var(--sun); }
 .contact-card__text {
   margin-bottom: 1.35rem; max-width: 38ch;
-  font-size: .92rem; line-height: 1.68; color: rgba(255, 248, 234, .72);
+  font-size: .92rem; line-height: 1.68; color: rgba(255, 248, 246, .72);
 }
 .contact-list { display: flex; flex-direction: column; gap: 13px; }
 .contact-list li {
   display: flex; align-items: flex-start; gap: 11px;
-  padding-bottom: 13px; border-bottom: 1px solid rgba(255, 248, 234, .12);
+  padding-bottom: 13px; border-bottom: 1px solid rgba(255, 248, 246, .12);
 }
 .contact-list li:last-child { padding-bottom: 0; border-bottom: 0; }
 .contact-list__icon {
   display: grid; place-items: center; flex: none;
   width: 38px; height: 38px; border-radius: 12px;
-  background: rgba(255, 248, 234, .08); border: 1px solid rgba(255, 248, 234, .14);
+  background: rgba(255, 248, 246, .08); border: 1px solid rgba(255, 248, 246, .14);
   color: var(--sun); font-size: 1.05rem;
 }
 .contact-list__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: .89rem; line-height: 1.5; }
 .contact-list__body small {
   margin-bottom: 2px; font-size: .62rem; font-weight: 800; letter-spacing: .14em;
-  text-transform: uppercase; color: rgba(255, 248, 234, .52);
+  text-transform: uppercase; color: rgba(255, 248, 246, .52);
 }
 .contact-list__body a, .contact-list__body span, .contact-list__body address {
-  color: rgba(255, 248, 234, .88); font-weight: 600; font-style: normal; overflow-wrap: anywhere;
+  color: rgba(255, 248, 246, .88); font-weight: 600; font-style: normal; overflow-wrap: anywhere;
 }
 .contact-list__body a { display: inline-flex; align-items: center; gap: .3rem; width: fit-content; transition: color .25s; }
 .contact-list__body a:hover { color: var(--sun); }
 .contact-list__body strong { color: var(--cream); font-weight: 800; }
-.contact-list__body .contact-list__note { font-size: .77rem; font-weight: 500; color: rgba(255, 248, 234, .5); }
+.contact-list__body .contact-list__note { font-size: .77rem; font-weight: 500; color: rgba(255, 248, 246, .5); }
 .contact-list__body .contact-list__mini { font-size: .79rem; font-weight: 800; color: var(--sun); }
 .contact-list__body .contact-list__mini:hover { text-decoration: underline; text-underline-offset: 3px; }
 .contact-card__foot {
   display: flex; align-items: center; gap: 10px;
-  margin-top: 20px; padding-top: 16px; border-top: 1px dashed rgba(255, 248, 234, .16);
-  font-size: .78rem; color: rgba(255, 248, 234, .66);
+  margin-top: 20px; padding-top: 16px; border-top: 1px dashed rgba(255, 248, 246, .16);
+  font-size: .78rem; color: rgba(255, 248, 246, .66);
 }
 .contact-card__flower {
   display: grid; place-items: center; flex: none;
   width: 34px; height: 34px; border-radius: 50%;
-  background: var(--sun); color: #14231C; font-size: 1rem;
+  background: var(--sun); color: #2D2D2D; font-size: 1rem;
 }
 .contact-card__foot p { display: flex; flex-direction: column; margin: 0; line-height: 1.35; }
-.contact-card__foot p span { font-size: .69rem; color: rgba(255, 248, 234, .5); }
+.contact-card__foot p span { font-size: .69rem; color: rgba(255, 248, 246, .5); }
 
 /* ---------- contact: enquiry form ---------- */
 .enquiry-card {
@@ -300,7 +300,7 @@
 .visit-map__pin {
   display: grid; place-items: center; flex: none;
   width: 34px; height: 34px; border-radius: 50%;
-  background: var(--sun); color: #14231C; font-size: 1rem;
+  background: var(--sun); color: #2D2D2D; font-size: 1rem;
 }
 .visit-map__card > span:last-child { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .visit-map__card strong {
@@ -444,7 +444,7 @@
   position: relative; display: grid; place-items: center;
   width: 1.02em; height: 1.02em; border-radius: 50%;
   background: var(--sun); rotate: -6deg;
-  box-shadow: inset 0 0 0 .055em rgba(20, 35, 28, .14), var(--shadow-md);
+  box-shadow: inset 0 0 0 .055em rgba(94, 27, 55, .14), var(--shadow-md);
 }
 .not-found__flower { display: grid; place-items: center; font-size: .6em; color: var(--pine); animation: spinSlow 22s linear infinite; }
 .not-found__leaf { position: absolute; width: .15em; height: .32em; border-radius: 100% 0 100% 0; background: var(--pine); }
