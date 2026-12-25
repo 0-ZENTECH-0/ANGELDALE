@@ -41,6 +41,13 @@
   pointer-events: none;
   transition: padding .35s var(--ease);
 }
+.site-header::before {
+  content: ''; position: absolute; inset: 0 0 auto 0; z-index: -1;
+  height: 68px; background: var(--bg);
+  opacity: 0; pointer-events: none;
+  transition: opacity .35s var(--ease-soft);
+}
+.site-header.scrolled::before { opacity: 1; }
 .header-shell {
   pointer-events: auto;
   display: flex; align-items: center; gap: clamp(10px, 1.8vw, 24px);

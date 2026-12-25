@@ -284,7 +284,7 @@
 .visit-facts strong + span { font-size: .79rem; line-height: 1.5; color: var(--ink-soft); }
 .visit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .visit-map {
-  position: relative; min-width: 0; min-height: 400px; aspect-ratio: 4 / 3.15;
+  position: relative; min-width: 0; width: 100%; min-height: 400px; aspect-ratio: 4 / 3.15;
   overflow: hidden; border: 6px solid var(--surface); border-radius: var(--r-lg);
   background: var(--surface-2); box-shadow: var(--shadow-md);
 }
@@ -388,8 +388,8 @@
 }
 .prose p { margin: 0 0 1em; }
 .prose strong { font-weight: 800; color: var(--ink); }
-.prose a { color: var(--link); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent); text-underline-offset: 3px; transition: text-decoration-color .2s; }
-.prose a:hover { text-decoration-color: currentColor; }
+.prose a:not(.btn) { color: var(--link); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent); text-underline-offset: 3px; transition: text-decoration-color .2s; }
+.prose a:not(.btn):hover { text-decoration-color: currentColor; }
 .prose ul { display: flex; flex-direction: column; gap: 7px; margin: 0 0 1.1em; }
 .prose ul li { position: relative; padding-left: 1.3rem; }
 .prose ul li::before {

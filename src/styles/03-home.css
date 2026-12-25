@@ -73,7 +73,7 @@
 .hero-img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 36%; transition: scale 1.2s var(--ease); }
 .hero__photo:hover .hero-img { scale: 1.04; }
 .hero__photo-tag {
-  position: absolute; left: 14px; bottom: 14px; z-index: 2;
+  position: absolute; left: clamp(88px, 9vw, 126px); bottom: 14px; z-index: 2;
   display: inline-flex; align-items: center; gap: .45rem;
   max-width: calc(100% - 28px);
   padding: .55rem .9rem; border-radius: 999px;
@@ -185,7 +185,7 @@
 .about__photo-caption {
   position: absolute; left: 14px; bottom: 14px;
   display: inline-flex; align-items: center; gap: .4rem;
-  max-width: calc(100% - 96px);
+  max-width: calc(100% - 144px);
   padding: .5rem .85rem; border-radius: 999px;
   background: color-mix(in srgb, var(--surface) 90%, transparent);
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
@@ -214,7 +214,7 @@
 }
 .about__badge-text { margin-top: 4px; font-size: .61rem; font-weight: 700; line-height: 1.3; color: rgba(255, 248, 234, .82); }
 .about__spin {
-  position: absolute; z-index: 2; left: 2%; bottom: clamp(6px, 1.6vw, 18px);
+  position: absolute; z-index: 2; left: 2%; bottom: 78px;
   display: grid; place-items: center; width: 46px; height: 46px;
   border-radius: 50%; background: var(--sun); color: var(--pine);
   font-size: 1.25rem; box-shadow: var(--shadow-md);

@@ -1,0 +1,33 @@
+/* ============================================================
+   Privacy + 404 refinements
+   ============================================================ */
+
+.legal-section { scroll-margin-top: var(--header-h); }
+.prose section { scroll-margin-top: calc(var(--header-h) + 24px); }
+.prose h2 span { padding-top: .08em; }
+.legal-toc ol { counter-reset: legal-toc; }
+.legal-toc li { counter-increment: legal-toc; }
+.legal-toc a {
+  display: flex; align-items: baseline; gap: .55rem;
+  margin-inline: -6px; padding-inline: 6px; border-radius: 9px;
+}
+.legal-toc a::before {
+  content: counter(legal-toc, decimal-leading-zero);
+  flex: none; font-size: .55rem; font-weight: 800; letter-spacing: .06em;
+  color: var(--ink-mute);
+}
+.legal-toc a:hover, .legal-toc a.is-active { color: var(--ink); background: var(--bg); }
+.legal-toc a.is-active::before { color: var(--rose); }
+
+.not-found__digit { text-shadow: 0 12px 30px color-mix(in srgb, var(--pine) 16%, transparent); }
+:root[data-theme="dark"] .not-found__zero { box-shadow: inset 0 0 0 .055em rgba(15, 33, 26, .28), var(--shadow-md); }
+:root[data-theme="dark"] .not-found__wash {
+  background:
+    radial-gradient(52% 62% at 50% 26%, color-mix(in srgb, var(--sun) 17%, transparent), transparent 72%),
+    radial-gradient(44% 52% at 10% 84%, color-mix(in srgb, var(--rose) 15%, transparent), transparent 72%),
+    radial-gradient(44% 50% at 92% 78%, color-mix(in srgb, var(--sky-accent) 13%, transparent), transparent 72%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg-alt) 72%, transparent), transparent 82%);
+}
+:root[data-theme="dark"] .prose__callout { background: color-mix(in srgb, var(--sun) 10%, var(--surface)); }
+:root[data-theme="dark"] .prose__contact,
+:root[data-theme="dark"] .legal-toc { background: var(--surface); }
